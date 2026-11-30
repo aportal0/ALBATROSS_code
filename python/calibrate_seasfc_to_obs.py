@@ -45,6 +45,7 @@ Run:
 
 from pathlib import Path
 import os
+import warnings
 import numpy as np
 import xarray as xr
 from dask.distributed import Client, LocalCluster
@@ -60,6 +61,7 @@ except ImportError:  # pragma: no cover
 
 
 # The ONE place that changes: instead of one branch per variable selected by a
+
 # single VARIABLE constant, each variable is a small dict and main() loops.
 # Everything the per-variable branch used to define flat -- FC_DIR, OB_DIR,
 # OUT_DIR, FC_VAR, OB_VAR, METHOD, CENSOR_DRY, TRACE_MM, OB_LAT/LON, the two
@@ -76,7 +78,7 @@ RUN_VARIABLES = ["pr", "tmax", "tmin"]
 REGION      = "Madagascar"
 TRAIN_YEARS = range(1993, 2022 + 1)
 VERIF_YEARS = range(1993, 2025 + 1)
-INIT_MONTH  = 1
+INIT_MONTH  = 2
 
 N_MONTHS    = 4
 
@@ -87,9 +89,10 @@ MEMBER_DIM      = "number"
 FC_TIME_DIM     = "forecast_period"
 FC_SELECT_COORD = "valid_time"
 FC_CONCAT_DIM   = "forecast_reference_time"
+# srun --cpu-bind=cores python3 ${PYTHON_DIR}/drydays_seasfc_obs_parallel.py
 
 N_QUANTILES  = 50
-QUANTILE_MIN = 0.01
+QUANTILE_MIN = .5 / N_QUANTILES
 RNG_SEED     = 12345
 
 SPATIAL_LAT_FC = "lat"
@@ -117,6 +120,8 @@ def _cfg_pr():
         "regridded_ERA5-Land"
     )
     return dict(
+        name="pr",
+        units="mm/day",
         is_pr=True,
         temp_type="",
         fc_var=FC_VAR,
@@ -141,6 +146,10 @@ def _cfg_pr():
             f"/ec/res4/scratch/ecme4047/C3S_seasonal/ecmwf51/24h/"
             f"init_{INIT_MONTH:02d}/{FC_VAR}/calibrated_MSWEP"
         ),
+        pct_dir=Path(
+            f"/ec/res4/scratch/ecme4047/C3S_seasonal/ecmwf51/24h/"
+            f"init_{INIT_MONTH:02d}/{FC_VAR}/calibrated_MSWEP/qdm_percentiles"
+        ),
         fc_path=lambda y, _d=FC_DIR: _d / (
             f"tp_24h_ecmwf51_init{y}{INIT_MONTH:02d}_{REGION}"
             f"_res_ERA5-Land_patch.nc"
@@ -161,6 +170,8 @@ def _cfg_temp(temp_type):
     OB_DIR = Path(f"/ec/res4/scratch/ecme4047/ERA5-Land/{OB_VAR}/daily")
     stat = "minimum" if temp_type == "tmin" else "maximum"
     return dict(
+        name=temp_type,
+        units="K",
         is_pr=False,
         temp_type=temp_type,
         fc_var=FC_VAR,
@@ -185,6 +196,10 @@ def _cfg_temp(temp_type):
             f"/ec/res4/scratch/ecme4047/C3S_seasonal/ecmwf51/24h/"
             f"init_{INIT_MONTH:02d}/{FC_VAR}/calibrated_ERA5-Land"
         ),
+        pct_dir=Path(
+            f"/ec/res4/scratch/ecme4047/C3S_seasonal/ecmwf51/24h/"
+            f"init_{INIT_MONTH:02d}/{FC_VAR}/calibrated_ERA5-Land/qdm_percentiles"
+        ),
         fc_path=lambda y, _d=FC_DIR, _v=FC_VAR: _d / (
             f"{_v}_24h_ecmwf51_init{y}{INIT_MONTH:02d}_{REGION}"
             f"_res_ERA5-Land_patch.nc"
@@ -205,15 +220,13 @@ for _v in RUN_VARIABLES:
     if _v not in _CFG:
         raise ValueError(f"unknown variable {_v!r}; known: {sorted(_CFG)}")
 
-# which variable the helper functions are currently serving; set by
-# run_one_variable() and read only by to_target_units/build_attrs, which take
-# the rest of their per-variable inputs as arguments.
+# which variable the helpers are currently serving; set by
+# run_one_variable() and read only by the per-variable helpers that take
+# the rest of their inputs as arguments.
 _CURRENT_VAR = RUN_VARIABLES[0]
 
 LEAD_MONTHS = [((INIT_MONTH - 1 + k) % 12) + 1 for k in range(N_MONTHS)]
 TARGET = [(m, (INIT_MONTH - 1 + k) // 12) for k, m in enumerate(LEAD_MONTHS)]
-
-
 
 
 def _crop_to_common(parts, dim, label):
@@ -254,6 +267,7 @@ def _concat_pool(parts, years, dim, label):
 # ======================================================================
 # helpers
 # ======================================================================
+
 def cut_to_country(da, name_country):
     """Cut a DataArray to preset country boundaries."""
     if fSPEI is None:
@@ -461,6 +475,331 @@ def build_attrs(k, month, first_lead, is_pr, temp_type, trace_mm,
 # ======================================================================
 # one variable: your original main() body, unchanged
 # ======================================================================
+
+
+
+# ======================================================================
+# percentile files -- computed once, reused thereafter
+# ======================================================================
+# One NetCDF per (variable, init_month, target month) holding the pool
+# quantiles at EVERY grid point for BOTH series:
+#
+#   xm  (n_quantile, n_lat, n_lon)   model / forecast training percentiles
+#   xo  (n_quantile, n_lat, n_lon)   reference / observation percentiles
+#
+# plus the exact quantile levels and the pool sample counts, so a file can be
+# checked against the settings that produced it.
+#
+# The pools themselves are 30 years x 25 members x ~30 days per cell -- three
+# orders of magnitude larger than the quantiles -- so keeping the percentiles
+# and dropping the pools is what makes a rerun cheap. Next time the same
+# (variable, init_month, month) is asked for, the file is read and the pools
+# are never built.
+
+def _quantile_levels():
+    return np.linspace(QUANTILE_MIN, 1.0 - QUANTILE_MIN, N_QUANTILES)
+
+
+def percentile_path(cfg, month):
+    """Where this (variable, init_month, target month)'s percentiles live."""
+    return cfg["pct_dir"] / (
+        f"qdm_percentiles_{cfg['fc_var']}_init{INIT_MONTH:02d}_"
+        f"mon{month:02d}_train{TRAIN_YEARS[0]}-{TRAIN_YEARS[-1]}_"
+        f"nq{N_QUANTILES}_{REGION}.nc"
+    )
+
+
+def compute_percentiles(m_da, o_da, cfg, month, k, ob_time_dim, lat_block=None):
+    """Per-grid-point quantiles of the two training pools, in LATITUDE STRIPS.
+
+    The pools are ~30 years x 25 members x ~30 days x n_lat x n_lon. Taking
+    `.values` on a whole pool materialises that on the client and kills the
+    workers -- this is the same memory model the correction loop already uses,
+    so the quantiles are computed one row-strip at a time and the strip arrays
+    are released immediately.
+
+    Both pools must already be on the same grid and dim order:
+        model     (init_year, time, member, lat, lon)
+        reference (init_year, time,         lat, lon)
+    """
+    if lat_block is None:
+        lat_block = LAT_BLOCK
+
+    n_lat = m_da.sizes[SPATIAL_LAT_FC]
+    n_lon = m_da.sizes[SPATIAL_LON_FC]
+    q = _quantile_levels()
+    n_ql = q.size
+
+    xm = np.empty((n_ql, n_lat, n_lon), dtype=np.float64)
+    xo = np.empty((n_ql, n_lat, n_lon), dtype=np.float64)
+    m_count = np.empty((n_lat, n_lon), dtype=np.int64)
+    o_count = np.empty((n_lat, n_lon), dtype=np.int64)
+
+    def _quants(a, nrows):
+        """quantiles along the SAMPLE axis, for one strip of rows.
+
+        a arrives as (sample, rows, lon); move the sample axis last so
+        quantile() runs over samples and not over space.
+        """
+        a = np.moveaxis(a, 0, -1).reshape(nrows, n_lon, a.shape[0])
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore", category=RuntimeWarning)
+            return np.nanquantile(a, q, axis=-1)   # (n_ql, rows, lon)
+
+    for lat0 in range(0, n_lat, lat_block):
+        lat1 = min(lat0 + lat_block, n_lat)
+        nrows = lat1 - lat0
+        sl = {SPATIAL_LAT_FC: slice(lat0, lat1)}
+
+        m_blk = np.asarray(
+            m_da.isel(sl).transpose("init_year", FC_TIME_DIM, MEMBER_DIM,
+                                    SPATIAL_LAT_FC, SPATIAL_LON_FC).values,
+            dtype=np.float64)
+        o_blk = np.asarray(
+            o_da.isel(sl).transpose("init_year", ob_time_dim,
+                                    SPATIAL_LAT_FC, SPATIAL_LON_FC).values,
+            dtype=np.float64)
+
+        m2 = m_blk.reshape(-1, nrows, n_lon)
+        o2 = o_blk.reshape(-1, nrows, n_lon)
+
+        xm[:, lat0:lat1, :] = np.maximum.accumulate(_quants(m2, nrows), axis=0)
+        xo[:, lat0:lat1, :] = np.maximum.accumulate(_quants(o2, nrows), axis=0)
+        m_count[lat0:lat1, :] = np.isfinite(m2).sum(axis=0)
+        o_count[lat0:lat1, :] = np.isfinite(o2).sum(axis=0)
+
+        print(f"    percentiles strip lat {lat0}:{lat1} done", flush=True)
+        del m_blk, o_blk, m2, o2
+
+    pct = xr.Dataset(
+        {
+            "xm": (("n_quantile", SPATIAL_LAT_FC, SPATIAL_LON_FC), xm),
+            "xo": (("n_quantile", SPATIAL_LAT_FC, SPATIAL_LON_FC), xo),
+            "model_count": ((SPATIAL_LAT_FC, SPATIAL_LON_FC), m_count),
+            "ref_count": ((SPATIAL_LAT_FC, SPATIAL_LON_FC), o_count),
+            "q": (("n_quantile",), q),
+        },
+        coords={
+            SPATIAL_LAT_FC: m_da[SPATIAL_LAT_FC].values,
+            SPATIAL_LON_FC: m_da[SPATIAL_LON_FC].values,
+        },
+        attrs={
+            "variable": cfg["name"],
+            "forecast_var": cfg["fc_var"],
+            "reference_var": cfg["ob_var"],
+            "reference_product": cfg["ref_tag"],
+            "init_month": f"{INIT_MONTH:02d}",
+            "target_month": f"{month:02d}",
+            "lead_index": str(k),
+            "train": f"{TRAIN_YEARS[0]}-{TRAIN_YEARS[-1]}",
+            "skip_lead_days": str(SKIP_LEAD_DAYS),
+            "members_kept": str(N_MEMBERS_KEEP),
+            "n_quantiles": str(N_QUANTILES),
+            "quantile_min": str(QUANTILE_MIN),
+            "method": cfg["method"],
+            "units": cfg["units"],
+            "region": REGION,
+            "lat_block": str(lat_block),
+        },
+    )
+    return pct, xm, xo
+
+
+def load_percentiles(path):
+    """Read a stored percentile file and return (xm, xo, n_quantile)."""
+    ds = xr.open_dataset(path)
+    xm = np.asarray(ds["xm"].values, dtype=np.float64)
+    xo = np.asarray(ds["xo"].values, dtype=np.float64)
+    n_q = xm.shape[0]
+    ds.close()
+    return xm, xo, n_q
+
+
+def qdm_correct_from_percentiles(xm_cell, xo_cell, target, method, q):
+    """The QDM step, computed from PRECOMPUTED per-cell quantiles.
+
+    This is `qdm_transfer` with the two `np.quantile` calls lifted out: the
+    arrays xm_cell / xo_cell arrive already built, one row per quantile level
+    for a single grid point. Everything downstream is identical, so a run that
+    reads percentiles from disk produces the same numbers as one that computes
+    them -- provided `q` matches the levels the file was built with.
+    """
+    t_arr = np.asarray(target, dtype=np.float64)
+    xm = np.asarray(xm_cell, dtype=np.float64).copy()
+    xo = np.asarray(xo_cell, dtype=np.float64).copy()
+
+    bad = ~(np.isfinite(xm) & np.isfinite(xo))
+    xm[bad] = np.nan
+    xo[bad] = np.nan
+
+    if method == "multiplicative":
+        xm = np.where(xm <= 0.0, np.finfo(np.float64).tiny, xm)
+
+    p = np.interp(t_arr, xm, q, left=QUANTILE_MIN, right=1.0 - QUANTILE_MIN)
+    o_at_p = np.interp(p, q, xo)
+    m_at_p = np.interp(p, q, xm)
+
+    if method == "multiplicative":
+        corrected = t_arr * (o_at_p / m_at_p)
+    else:
+        corrected = t_arr + (xo_at_p_delta(o_at_p, m_at_p))
+
+    return corrected, p, o_at_p
+
+
+def xo_at_p_delta(o_at_p, m_at_p):
+    """Additive delta, kept separate so the two branches stay readable."""
+    return o_at_p - m_at_p
+
+
+@delayed
+def correct_cell_from_percentiles(xm_cell, xo_cell, t_in, iy, ix,
+                                  method, censor_dry, trace_mm, q):
+    """Correct ONE cell using precomputed quantiles. The 0-sample guard that
+    `correct_cell` applies to the pools is applied here to the quantiles: a
+    cell whose xm/xo are entirely NaN has no usable percentiles and is
+    returned unchanged (or re-zeroed, for a censoring variable)."""
+    t_in = np.asarray(t_in, dtype=np.float64)
+
+    if not np.isfinite(xm_cell).any() or not np.isfinite(xo_cell).any():
+        if censor_dry:
+            return require_zero(t_in, trace_mm).astype(np.float32)
+        return t_in.astype(np.float32)
+
+    out = np.empty_like(t_in, dtype=np.float64)
+    for yi in range(t_in.shape[0]):
+        tgt = t_in[yi]
+        corrected, p, o_at_p = qdm_correct_from_percentiles(
+            xm_cell, xo_cell, tgt.ravel(), method, q
+        )
+        if censor_dry:
+            corrected[o_at_p <= trace_mm] = 0.0
+            corrected[corrected < trace_mm] = 0.0
+        out[yi] = corrected.reshape(tgt.shape)
+
+    return out.astype(np.float32)
+
+
+
+def _make_censor(trace):
+    """Censoring function for apply_ufunc: zeros -> U(0, trace)."""
+    def _censor_block(block, seed_off):
+        rng = np.random.default_rng(RNG_SEED + seed_off)
+        out, _ = censor_dry(block, trace, rng)
+        return out
+    return _censor_block
+
+
+def build_and_save_percentiles(e, k, month, yoff, pct_file, fc_path, ob_path,
+                               FC_VAR, OB_VAR, OB_LAT, OB_LON, OB_TIME_DIM,
+                               IS_PR, CENSOR_DRY, TRACE_MM, MASK_TO_COUNTRY):
+    """Build the model and reference training pools, censor them (precip),
+    compute the per-grid-point percentiles and write them to `pct_file`.
+    Called ONLY when the percentile file does not exist.
+    Returns (XM, XO), or (None, None) when a pool is empty."""
+    # ---- model pool ----
+    m_parts, m_years = [], []
+    for y in TRAIN_YEARS:
+        f = fc_path(y)
+        if not f.exists():
+            continue
+        ds = xr.open_dataset(f, chunks={FC_TIME_DIM: TIME_CHUNK})
+        da = ds[FC_VAR]
+        mask = lead_keep_mask(da, month, _init_year(f))
+        sub = da.sel({FC_TIME_DIM: mask}, drop=True)
+        if sub.sizes.get(FC_TIME_DIM, 0) == 0:
+            ds.close()
+            continue
+        sub = sub.isel({MEMBER_DIM: slice(0, N_MEMBERS_KEEP)})
+        sub = sub.squeeze(FC_CONCAT_DIM, drop=True)
+        sub = xr.apply_ufunc(to_target_units, sub, "fc", IS_PR,
+                             dask="parallelized", output_dtypes=[np.float64])
+        m_parts.append(sub.transpose(FC_TIME_DIM, MEMBER_DIM,
+                                     SPATIAL_LAT_FC, SPATIAL_LON_FC))
+        m_years.append(int(y))
+        ds.close()
+    if not m_parts:
+        print("  no model training data -> skip", flush=True)
+        return None, None
+    m_da = _concat_pool(m_parts, m_years, FC_TIME_DIM, "model pool")
+    m_da = m_da.clip(min=0.0) if IS_PR else m_da
+    print(f"  model pool {dict(m_da.sizes)}", flush=True)
+
+    # ---- reference pool ----
+    o_parts, o_years = [], []
+    for y in TRAIN_YEARS:
+        f = ob_path(y, yoff, month)
+        if not f.exists():
+            continue
+        ds = xr.open_dataset(f, chunks={OB_TIME_DIM: TIME_CHUNK})
+        ob = ds[OB_VAR]
+        if MASK_TO_COUNTRY:
+            ob = cut_to_country(ob, REGION)
+        extra = [d for d in ob.dims
+                 if d not in (OB_LAT, OB_LON) and d != OB_TIME_DIM]
+        if extra:
+            ob = ob.isel({d: 0 for d in extra}, drop=True)
+        ob = xr.apply_ufunc(to_target_units, ob, "ob", IS_PR,
+                            dask="parallelized", output_dtypes=[np.float64])
+        o_parts.append(ob.transpose(OB_TIME_DIM, OB_LAT, OB_LON))
+        o_years.append(int(y))
+        ds.close()
+    if not o_parts:
+        print("  no reference training data -> skip", flush=True)
+        return None, None
+    o_da = _concat_pool(o_parts, o_years, OB_TIME_DIM, "reference pool")
+    o_da = o_da.clip(min=0.0) if IS_PR else o_da
+    print(f"  reference pool {dict(o_da.sizes)}", flush=True)
+
+    # ---- grid check: model and reference must be the same grid ----
+    if (m_da.sizes[SPATIAL_LAT_FC], m_da.sizes[SPATIAL_LON_FC]) != \
+       (o_da.sizes[OB_LAT], o_da.sizes[OB_LON]):
+        raise ValueError(
+            f"forecast grid {m_da.sizes[SPATIAL_LAT_FC]}x"
+            f"{m_da.sizes[SPATIAL_LON_FC]} vs reference grid "
+            f"{o_da.sizes[OB_LAT]}x{o_da.sizes[OB_LON]}: cut the reference "
+            f"to the forecast patch first."
+        )
+    # put the reference on the forecast dim names so the percentile code
+    # sees one grid
+    ren = {}
+    if OB_LAT != SPATIAL_LAT_FC:
+        ren[OB_LAT] = SPATIAL_LAT_FC
+    if OB_LON != SPATIAL_LON_FC:
+        ren[OB_LON] = SPATIAL_LON_FC
+    if ren:
+        o_da = o_da.rename(ren)
+
+    # ---- censoring BEFORE the quantiles, as in the original QDM ----
+    if CENSOR_DRY:
+        m_da = xr.apply_ufunc(
+            _make_censor(TRACE_MM), m_da, kwargs={"seed_off": 0},
+            input_core_dims=[[FC_TIME_DIM, MEMBER_DIM]],
+            output_core_dims=[[FC_TIME_DIM, MEMBER_DIM]],
+            vectorize=True, dask="parallelized", output_dtypes=[np.float64],
+            dask_gufunc_kwargs={"allow_rechunk": True})
+        o_da = xr.apply_ufunc(
+            _make_censor(TRACE_MM), o_da, kwargs={"seed_off": 1},
+            input_core_dims=[[OB_TIME_DIM]], output_core_dims=[[OB_TIME_DIM]],
+            vectorize=True, dask="parallelized", output_dtypes=[np.float64],
+            dask_gufunc_kwargs={"allow_rechunk": True})
+
+    # pools in (sample..., lat, lon) order for compute_percentiles
+    m_da = m_da.transpose("init_year", FC_TIME_DIM, MEMBER_DIM,
+                          SPATIAL_LAT_FC, SPATIAL_LON_FC)
+    o_da = o_da.transpose("init_year", OB_TIME_DIM,
+                          SPATIAL_LAT_FC, SPATIAL_LON_FC)
+
+    pct_ds, XM, XO = compute_percentiles(m_da, o_da, e, month, k,
+                                         ob_time_dim=OB_TIME_DIM)
+    pct_ds.to_netcdf(pct_file, encoding={
+        v: {"zlib": True, "complevel": 4} for v in pct_ds.data_vars})
+    print(f"  percentiles: COMPUTED and wrote {pct_file.name} "
+          f"(xm/xo {XM.shape})", flush=True)
+    del m_da, o_da
+    return XM, XO
+
+
 def run_one_variable(var):
     """ONE variable, all leads. The body below is the original
     single-variable code; only the per-variable names come from _CFG[var]."""
@@ -483,6 +822,9 @@ def run_one_variable(var):
     ob_path = e["ob_path"]
     OUT_DIR.mkdir(parents=True, exist_ok=True)
 
+    PCT_DIR = e["pct_dir"]
+    PCT_DIR.mkdir(parents=True, exist_ok=True)
+
     train_fc_files = [fc_path(y) for y in TRAIN_YEARS if fc_path(y).exists()]
     verif_fc_files = [fc_path(y) for y in VERIF_YEARS if fc_path(y).exists()]
     print(f"forecast files: {len(train_fc_files)} train, "
@@ -496,67 +838,30 @@ def run_one_variable(var):
               f"(year offset {yoff}) ===", flush=True)
         first_lead = (k == 0) and SKIP_LEAD_DAYS > 0
 
-        # ---- 1. model pool: all years, all members, month, spin-up cut --
-        m_parts = []
-        m_years = []
-        for y in TRAIN_YEARS:
-            f = fc_path(y)
-            if not f.exists():
-                continue
-            ds = xr.open_dataset(f, chunks={FC_TIME_DIM: TIME_CHUNK})
-            da = ds[FC_VAR]
-            mask = lead_keep_mask(da, month, _init_year(f))
-            sub = da.sel({FC_TIME_DIM: mask}, drop=True)
-            if sub.sizes.get(FC_TIME_DIM, 0) == 0:
-                ds.close()
-                continue
-            sub = sub.isel({MEMBER_DIM: slice(0, N_MEMBERS_KEEP)})
-            sub = sub.squeeze(FC_CONCAT_DIM, drop=True)
-            sub = xr.apply_ufunc(to_target_units, sub, "fc", IS_PR,
-                                 dask="parallelized",
-                                 output_dtypes=[np.float64])
-            m_parts.append(sub.transpose(FC_TIME_DIM, MEMBER_DIM,
-                                         SPATIAL_LAT_FC, SPATIAL_LON_FC))
-            m_years.append(int(y))
-            ds.close()
-        if not m_parts:
-            print("  no model training data -> skip", flush=True)
-            continue
-        m_da = _concat_pool(m_parts, m_years, FC_TIME_DIM, "model pool")
-        # hourly precip accumulations can go slightly negative
-        m_da = m_da.clip(min=0.0) if IS_PR else m_da
-        print(f"  model pool {dict(m_da.sizes)}", flush=True)
+        # ---- 0. PERCENTILES FIRST: does the file already exist? ----------
+        # If it does, the model and reference pools are NOT built at all:
+        # the correction only needs xm / xo, which are read from disk.
+        pct_file = percentile_path(e, month)
+        q = _quantile_levels()
 
-        # ---- 2. reference pool: same month, all years --------------------
-        o_parts = []
-        o_years = []
-        for y in TRAIN_YEARS:
-            f = ob_path(y, yoff, month)
-            if not f.exists():
+        if pct_file.exists():
+            XM, XO, n_q = load_percentiles(pct_file)
+            if n_q != N_QUANTILES:
+                raise ValueError(
+                    f"{pct_file.name} holds {n_q} quantiles but N_QUANTILES="
+                    f"{N_QUANTILES}. Delete the file or set N_QUANTILES back."
+                )
+            print(f"  percentiles: LOADED {pct_file.name} (xm/xo {XM.shape})"
+                  f" -- obs and forecast pooling SKIPPED", flush=True)
+        else:
+            XM, XO = build_and_save_percentiles(
+                e, k, month, yoff, pct_file, fc_path, ob_path,
+                FC_VAR, OB_VAR, OB_LAT, OB_LON, OB_TIME_DIM,
+                IS_PR, CENSOR_DRY, TRACE_MM, MASK_TO_COUNTRY)
+            if XM is None:
                 continue
-            ds = xr.open_dataset(f, chunks={OB_TIME_DIM: TIME_CHUNK})
-            ob = ds[OB_VAR]
-            if MASK_TO_COUNTRY:
-                ob = cut_to_country(ob, REGION)
-            extra = [d for d in ob.dims
-                     if d not in (OB_LAT, OB_LON) and d != OB_TIME_DIM]
-            if extra:
-                ob = ob.isel({d: 0 for d in extra}, drop=True)
-            ob = xr.apply_ufunc(to_target_units, ob, "ob", IS_PR,
-                                dask="parallelized",
-                                output_dtypes=[np.float64])
-            o_parts.append(ob.transpose(OB_TIME_DIM, OB_LAT, OB_LON))
-            o_years.append(int(y))
-            ds.close()
-        if not o_parts:
-            print("  no reference training data -> skip", flush=True)
-            print("path for obs:", f)
-            continue
-        o_da = _concat_pool(o_parts, o_years, OB_TIME_DIM, "reference pool")
-        o_da = o_da.clip(min=0.0) if IS_PR else o_da
-        print(f"  reference pool {dict(o_da.sizes)}", flush=True)
 
-        # ---- 3. target: verification years -------------------------------
+        # ---- 1. target: verification years (always needed) --------------
         t_parts = []
         t_years = []
         for y in VERIF_YEARS:
@@ -586,32 +891,10 @@ def run_one_variable(var):
         t_da = t_da.clip(min=0.0) if IS_PR else t_da
         print(f"  target     {dict(t_da.sizes)}", flush=True)
 
-        # ---- 4. censoring (precipitation only) ---------------------------
-        # Zeros -> U(0, trace) on all three sample sets, BEFORE any mapping.
-        def _censor_block(block, seed_off):
-            rng = np.random.default_rng(RNG_SEED + seed_off)
-            out, _ = censor_dry(block, TRACE_MM, rng)
-            return out
-
+        # ---- 2. censoring of the target (precipitation only) ------------
         if CENSOR_DRY:
-            m_c = xr.apply_ufunc(
-                _censor_block, m_da, kwargs={"seed_off": 0},
-                input_core_dims=[[FC_TIME_DIM, MEMBER_DIM]],
-                output_core_dims=[[FC_TIME_DIM, MEMBER_DIM]],
-                vectorize=True, dask="parallelized",
-                output_dtypes=[np.float64],
-                dask_gufunc_kwargs={"allow_rechunk": True},
-            )
-            o_c = xr.apply_ufunc(
-                _censor_block, o_da, kwargs={"seed_off": 1},
-                input_core_dims=[[OB_TIME_DIM]],
-                output_core_dims=[[OB_TIME_DIM]],
-                vectorize=True, dask="parallelized",
-                output_dtypes=[np.float64],
-                dask_gufunc_kwargs={"allow_rechunk": True},
-            )
             t_c = xr.apply_ufunc(
-                _censor_block, t_da, kwargs={"seed_off": 2},
+                _make_censor(TRACE_MM), t_da, kwargs={"seed_off": 2},
                 input_core_dims=[[FC_TIME_DIM, MEMBER_DIM]],
                 output_core_dims=[[FC_TIME_DIM, MEMBER_DIM]],
                 vectorize=True, dask="parallelized",
@@ -619,61 +902,44 @@ def run_one_variable(var):
                 dask_gufunc_kwargs={"allow_rechunk": True},
             )
         else:
-            m_c, o_c, t_c = m_da, o_da, t_da
+            t_c = t_da
 
-        # ---- 5. point-by-point QDM, in latitude strips -------------------
-        n_lat = m_c.sizes[SPATIAL_LAT_FC]
-        n_lon = m_c.sizes[SPATIAL_LON_FC]
+        # ---- 3. point-by-point QDM from the percentiles, in strips ------
+        n_lat = t_c.sizes[SPATIAL_LAT_FC]
+        n_lon = t_c.sizes[SPATIAL_LON_FC]
         n_year = t_c.sizes["init_year"]
         n_time = t_c.sizes[FC_TIME_DIM]
         n_mem  = t_c.sizes[MEMBER_DIM]
         print(f"  grid {n_lat} x {n_lon}; target {n_year} x {n_time} x {n_mem}",
               flush=True)
-
-        # the strip loop indexes model AND reference with the same integer
-        # lat0:lat1 range -- that is only safe if the two grids line up
-        fc_lat_vals = np.asarray(t_da[SPATIAL_LAT_FC].values)
-        ob_lat_vals = np.asarray(o_da[OB_LAT].values)
-        if fc_lat_vals.shape != ob_lat_vals.shape:
+        if XM.shape[1:] != (n_lat, n_lon):
             raise ValueError(
-                f"forecast/reference lat length mismatch "
-                f"({fc_lat_vals.shape} vs {ob_lat_vals.shape}): the strip "
-                f"loop would calibrate every cell against the wrong "
-                f"reference row. Re-regrid one of them."
+                f"percentile grid {XM.shape[1:]} does not match the target "
+                f"grid ({n_lat}, {n_lon}). The file {pct_file.name} was made "
+                f"on a different grid -- delete it to recompute."
             )
-        if not np.allclose(fc_lat_vals, ob_lat_vals, atol=1e-6):
-            print("  WARNING: forecast and reference latitude coords differ; "
-                  "strip alignment assumes identical ordering.", flush=True)
 
         corrected_blocks = []
         for lat0 in range(0, n_lat, LAT_BLOCK):
             lat1 = min(lat0 + LAT_BLOCK, n_lat)
             fc_sl = {SPATIAL_LAT_FC: slice(lat0, lat1)}
-            ob_sl = {OB_LAT: slice(lat0, lat1)}
             n_rows = lat1 - lat0
 
-            # materialise ONE strip (model, reference, target) as numpy
-            m_blk = np.asarray(
-                m_c.isel(fc_sl).transpose("init_year", FC_TIME_DIM, MEMBER_DIM,
-                                           SPATIAL_LAT_FC,
-                                           SPATIAL_LON_FC).values)
-            o_blk = np.asarray(
-                o_c.isel(ob_sl).transpose("init_year", OB_TIME_DIM,
-                                          OB_LAT, OB_LON).values)
             t_blk = np.asarray(
                 t_c.isel(fc_sl).transpose("init_year", FC_TIME_DIM, MEMBER_DIM,
                                            SPATIAL_LAT_FC,
                                            SPATIAL_LON_FC).values)
+            xm_row = XM[:, lat0:lat1, :]
+            xo_row = XO[:, lat0:lat1, :]
 
             tasks = []
             for iy in range(n_rows):
                 for ix in range(n_lon):
-                    tasks.append(correct_cell(m_blk[..., iy, ix],
-                                              o_blk[..., iy, ix],
-                                              t_blk[..., iy, ix],
-                                              lat0 + iy, ix,
-                                              e["method"], CENSOR_DRY,
-                                              TRACE_MM, IS_PR))
+                    tasks.append(correct_cell_from_percentiles(
+                        xm_row[:, iy, ix], xo_row[:, iy, ix],
+                        t_blk[..., iy, ix],
+                        lat0 + iy, ix,
+                        e["method"], CENSOR_DRY, TRACE_MM, q))
             res = compute(*tasks)
 
             blk = np.stack(res).reshape(n_rows, n_lon,
@@ -685,7 +951,7 @@ def run_one_variable(var):
             print(f"    strip lat {lat0}:{lat1} done "
                   f"({len(tasks)} cells), block {blk.shape}", flush=True)
 
-            del m_blk, o_blk, t_blk, tasks, res, blk
+            del t_blk, tasks, res, blk
 
         corrected_latlon = np.concatenate(corrected_blocks, axis=0)
         assert corrected_latlon.shape[0] == n_lat, corrected_latlon.shape
@@ -722,14 +988,13 @@ def run_one_variable(var):
         })
         print(f"  wrote {out_path}", flush=True)
 
-    print("done", flush=True)
-
-print("done", flush=True)
+    print(f"{var}: done", flush=True)
 
 
 # ======================================================================
 # main -- build the cluster once, then loop over the variables
-# ======================================================================
+
+
 def main():
     LOCAL_SCRATCH = os.environ.get("TMPDIR")
     if not LOCAL_SCRATCH or not Path(LOCAL_SCRATCH).is_dir():
@@ -760,5 +1025,4 @@ def main():
 
 if __name__ == "__main__":
     main()
-
 

@@ -9,7 +9,7 @@ import functions_spei as fSPEI
 # Parameters and paths
 # -----------------------------
 model = "ecmwf51"
-init  = 10
+init  = 2
 list_var = ["tp", "mx2t24", "mn2t24"]                          # ["t2m-max", "t2m-min", "tp"]
 
 dir_scratch = fSPEI.get_scratch_path()
@@ -180,7 +180,7 @@ for var in list_var:
             da_rg = da_rg.where(land_mask)
         
         da_rg = da_rg.rename(var)
-        da_rg.attrs["units"] = UNITS_MAP[varname]
+        da_rg.attrs["units"] = UNITS_MAP[var]
         da_rg.attrs["regrid_method"] = method_used
 
         ds_out = xr.Dataset({var: da_rg})
