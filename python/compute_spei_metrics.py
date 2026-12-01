@@ -62,7 +62,7 @@ from scipy import stats
 # ----------------------------------------------------------------------
 COUNTRY = "Madagascar"
 METHOD = "Mod-Hargreaves"
-INIT_MONTH   = 1
+INIT_MONTH   = 4
 INIT_YEAR    = 1993        # first init year in the file
 INIT_END_YEAR = 2025       # last init year in the file
 LEADS        = (0, 1, 2)   # zero-based lead positions -> Nov, Dec, Jan
