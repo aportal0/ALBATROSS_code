@@ -9,6 +9,8 @@ files have different lengths along the day axis (28/29/30/31). Every file is
 reduced over its OWN day axis first, so the ragged length never has to be
 concatenated away. 'lead' is the offset in months from the init month and is
 the dimension of the output series.
+
+All three variables (mn2t24, mx2t24, tp) are processed in one run.
 """
 
 import calendar
@@ -18,20 +20,22 @@ import numpy as np
 import xarray as xr
 
 # ---------------------------------------------------------------- parameters
-month_init = 1                     # target init month, 1..12
+month_init = 2                     # target init month, 1..12
 country    = "Madagascar"           # region tag used in the filename
 year_range = [1993, 2025]           # [y0, yN] inclusive
-variable   = "tp"                   # variable name ("mn2t24", "mx2t24", "tp"); also names the data folder
+variables  = ["mn2t24", "mx2t24", "tp"]   # all three processed in one run
 # ---------------------------------------------------------------------------
 
-VAR = variable + "_qdm"             # array name inside the file
-INIT_TAG = f"init{month_init}"      # init tag as it appears in the filenames
+INIT_TAG = f"init{month_init:02d}"      # init tag as it appears in the filenames
 
+# Per-variable config: [calibration source, day-axis reduction].
 VAR_PAR = {
     "mn2t24": ["ERA5-Land", "mean"],
     "mx2t24": ["ERA5-Land", "mean"],
     "tp":     ["MSWEP", "sum"],
 }
+
+SCRATCH = "/ec/res4/scratch/ecme4047/C3S_seasonal/ecmwf51"
 
 
 def target_months(month_init, n=3):
@@ -44,82 +48,97 @@ def days_in_month(month, year):
     return calendar.monthrange(year, month)[1]
 
 
-def build_root(month_init):
+def array_name(variable):
+    """Array name inside the file, e.g. 'tp_qdm'."""
+    return variable + "_qdm"
+
+
+def build_root(variable, month_init):
     calibr = VAR_PAR[variable][0]
     return os.path.join(
-        f"/ec/res4/scratch/ecme4047/C3S_seasonal/ecmwf51/24h/init_{month_init}",
+            f"{SCRATCH}/24h/init_{month_init:02d}",
         variable,
-        f"calibrated_{calibr}"
+        f"calibrated_{calibr}",
     )
 
-def build_outdir(month_init):
-    calibr = VAR_PAR[variable][0]
+
+def build_outdir(variable, month_init):
     outpath = os.path.join(
-            f"/ec/res4/scratch/ecme4047/C3S_seasonal/ecmwf51/monthly/init_{month_init}",
-            variable,
-            )
+            f"{SCRATCH}/monthly/init_{month_init:02d}",
+        variable,
+    )
     os.makedirs(outpath, exist_ok=True)
     return outpath
 
 
-
-def build_path(month, country, y0, y1):
+def build_path(variable, month, month_init, country, y0, y1):
     calibr = VAR_PAR[variable][0]
     name = (f"{variable}_24h_mon{month:02d}_{INIT_TAG}_{y0}-{y1}_"
             f"{country}_res_ERA5-Land_qdm_{calibr}.nc")
-    return os.path.join(build_root(month_init), name)
+    return os.path.join(build_root(variable, month_init), name)
 
 
-def reduce_one(path, month,  month_offset):
+def reduce_one(path, variable, month, month_offset):
+    """Open one target-month file, reduce over its own day axis, tag with its
+    month offset.
+
+    Returns a DataArray whose dims are (lead, year, number, lat, lon) with a
+    scalar 'lead' coordinate equal to month_offset.
     """
-    Open one target-month file, reduce over its own day axis, and tag the
-    result with its month offset.
+    array = array_name(variable)
 
-    Returns a dataset whose dims are (year, number, lat, lon) plus a scalar
-    'lead' coordinate equal to month_offset.
-    """
-    ds = xr.open_dataset(path)
-    if "forecast_period" in ds.dims:
-        ds = ds.rename({"forecast_period": "days"})
-    
-    how = VAR_PAR[variable][1]
-    if how == "sum":
-        out = ds[VAR].sum("days", skipna=True)
-    elif how == "mean":
-        out = ds[VAR].mean("days", skipna=True)
+    with xr.open_dataset(path) as ds:
+        if "forecast_period" in ds.dims:
+            ds = ds.rename({"forecast_period": "days"})
+
+        how = VAR_PAR[variable][1]
+        if how == "sum":
+            out = ds[array].sum("days", skipna=True)
+        elif how == "mean":
+            out = ds[array].mean("days", skipna=True)
+        else:
+            raise ValueError(f"unknown reduction for {variable}: {how}")
+
+        units = ds[array].attrs.get("units")
+        out = out.load()
 
     out = out.expand_dims(lead=[month_offset])
     out.attrs["target_month"] = month
+    out.attrs["units"] = units
     return out
 
 
-def main():
+def process_variable(variable, month_init, country, year_range):
+    """Build the merged monthly file for one variable. Returns its path."""
+    array = array_name(variable)
     y0, y1 = year_range
     months = target_months(month_init, 3)
-    print(f"init month {month_init} -> target months {months}")
-    
+    print(f"[{variable}] init month {month_init} -> target months {months}",
+          flush=True)
+
     parts = []
     for offset, month in enumerate(months, start=1):
-        path = build_path(month, country, y0, y1)
+        path = build_path(variable, month, month_init, country, y0, y1)
         if not os.path.exists(path):
             raise SystemExit(f"not found: {path}")
-        part = reduce_one(path, month, offset)
+        part = reduce_one(path, variable, month, offset)
         ys = part["init_year"].values
         inside = (ys >= y0) & (ys <= y1)
-        print(f"  +{offset} mon{month:02d}: dims {dict(part.sizes)}, lead={offset}")
+        print(f"  [{variable}] +{offset} mon{month:02d}: "
+              f"dims {dict(part.sizes)}, lead={offset}", flush=True)
         if not inside.all():
-            print(f"     outside [{y0}, {y1}]: {ys[~inside]}")
+            print(f"     outside [{y0}, {y1}]: {ys[~inside]}", flush=True)
         parts.append(part)
 
     merged = xr.concat(parts, dim="lead", combine_attrs="override")
     merged = merged.sortby("lead")
 
-    out = merged.rename(VAR)
-    out.name = VAR
-    stat_operation = VAR_PAR[variable][1] 
+    out = merged.rename(array)
+    out.name = array
+    stat_operation = VAR_PAR[variable][1]
     out.attrs.update({
-        "long_name": (f"monthly {stat_operation} of {VAR}, init month {month_init}, "
-                      f"target months {months}"),
+        "long_name": (f"monthly {stat_operation} of {array}, init month "
+                      f"{month_init}, target months {months}"),
         "units": merged.attrs.get("units", "K"),
         "variable": variable,
         "month_init": month_init,
@@ -128,14 +147,20 @@ def main():
         "year_start": y0,
         "year_end": y1,
     })
-    
+
     out_path = os.path.join(
-        build_outdir(month_init),
+        build_outdir(variable, month_init),
         f"{variable}_monthly_lead1-3_init{month_init:02d}_{y0}-{y1}"
         f"_{country}_res_ERA5-Land_qdm_{VAR_PAR[variable][0]}.nc",
     )
     out.to_dataset().to_netcdf(out_path)
-    print("Monthly file saved as:\n", out_path)
+    print(f"[{variable}] monthly file saved as:\n  {out_path}\n", flush=True)
+    return out_path
+
+
+def main():
+    for variable in variables:
+        process_variable(variable, month_init, country, year_range)
 
 
 if __name__ == "__main__":

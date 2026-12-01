@@ -30,7 +30,7 @@ RUN_OBS = False           # observations: ERA5-Land + MSWEP -> SPEI
 RUN_FORECAST = True     # calibrated seasonal forecasts -> forecast SPEI
 
 # "Hargreaves", "Mod-Hargreaves", or "both" (runs the SPEI chain twice).
-METHOD = "both"
+METHOD = "Mod-Hargreaves"
 
 
 # --- observation branch -------------------------------------------------------
@@ -46,7 +46,7 @@ FORCE_RECOMPUTE = False  # True to ignore saved precip and et0 files
 
 # --- forecast branch -------------------------------------------------------
 # The init month whose seasonal run is used, 1..12.
-FORECAST_INIT_MONTH = 10
+FORECAST_INIT_MONTH = 2
 
 # The hindcast span in the monthly forecast FILENAMES. This is the file
 # naming span, not the analysis span -- monthly_mean.py writes whatever

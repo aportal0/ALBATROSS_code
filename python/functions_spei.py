@@ -747,7 +747,7 @@ def forecast_monthly_file(root, kind, init_month, country, years):
     y0, y1 = years
     name = (f"{var}_monthly_lead1-3_init{init_month:02d}_{y0}-{y1}_"
             f"{country}_res_ERA5-Land_qdm_{calib}.nc")
-    return f"{root}/init_{init_month}/{var}/{name}"
+    return f"{root}/init_{init_month:02d}/{var}/{name}"
 
 
 def open_monthly_forecast(root, kind, init_month, country, years,
