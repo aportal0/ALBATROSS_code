@@ -38,7 +38,7 @@ TICKS = {
 # ----------------------------------------------------------------------
 # CONFIG - used by the __main__ entry point
 # ----------------------------------------------------------------------
-INIT_MONTH   = 1
+INIT_MONTH   = 3
 COUNTRY = "Madagascar"
 METHOD_LABEL = "Mod-Hargreaves"
 YEAR_RANGE = [1993, 2025]
@@ -627,7 +627,7 @@ def plot_probabilistic(out, n_eff, y0, y1,
         v = out["bss"].values
         frac = float(np.nanmean(v > 0))
         _map(ax, _masked(out["bss"], mask),
-             f"SPEI forecast Brier skill score - {method_label}\n"
+             f"SPEI forecast Brier sk sc - {method_label}\n"
              f"leads {LEAD_STR}, init {init_label}, {period}",
              "RdBu_r", "BSS (-)", diverging=True, extend="both",
              ticks=TICKS["bss"])
