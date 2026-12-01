@@ -38,31 +38,31 @@ TICKS = {
 # ----------------------------------------------------------------------
 # CONFIG - used by the __main__ entry point
 # ----------------------------------------------------------------------
-INIT_MONTH   = 10
+INIT_MONTH   = 1
 COUNTRY = "Madagascar"
 METHOD_LABEL = "Mod-Hargreaves"
 YEAR_RANGE = [1993, 2025]
 LEAD_STR = "123"
 
 _DIR_SCORES = ("/home/alice/Desktop/UniBo/data/C3S_seasonal/ecmwf51/monthly/"
-               f"init_{INIT_MONTH}/SPEI/")
+        f"init_{INIT_MONTH:02d}/SPEI/")
 
 NC_FILE       = (_DIR_SCORES
                  + f"SPEI_{METHOD_LABEL}_deterministic_scores_lead{LEAD_STR}"
-                 f"_init{INIT_MONTH}_{YEAR_RANGE[0]}-{YEAR_RANGE[1]}_{COUNTRY}.nc")
+                 f"_init{INIT_MONTH:02d}_{YEAR_RANGE[0]}-{YEAR_RANGE[1]}_{COUNTRY}.nc")
 NC_FILE_PROB  = (_DIR_SCORES
                  + f"SPEI_{METHOD_LABEL}_probabilistic_scores_lead{LEAD_STR}"
-                 f"_init{INIT_MONTH}_{YEAR_RANGE[0]}-{YEAR_RANGE[1]}_{COUNTRY}.nc")
+                 f"_init{INIT_MONTH:02d}_{YEAR_RANGE[0]}-{YEAR_RANGE[1]}_{COUNTRY}.nc")
 # the mask is read from the forecast file: its NaN footprint is the
 # land/sea mask for this grid, and it is the reference the user trusts
 NC_FILE_MASK = (_DIR_SCORES
-                + f"SPEI_{METHOD_LABEL}_lead{LEAD_STR}_init{INIT_MONTH}"
+        + f"SPEI_{METHOD_LABEL}_lead{LEAD_STR}_init{INIT_MONTH:02d}"
                 f"_1993-2025_{COUNTRY}_res_ERA5-Land_qdm_ERA5-Land_MSWEP.nc")
 
 FIG_DIR      = "/home/alice/Desktop/UniBo/figures/SPEI"
 FIG_STEM     = (f"SPEI_{METHOD_LABEL}_"
                 "{score}_"
-                f"lead{LEAD_STR}_init{INIT_MONTH}_{YEAR_RANGE[0]}-{YEAR_RANGE[1]}_{COUNTRY}")
+                f"lead{LEAD_STR}_init{INIT_MONTH:02d}_{YEAR_RANGE[0]}-{YEAR_RANGE[1]}_{COUNTRY}")
 
 
 # =============================================================================
