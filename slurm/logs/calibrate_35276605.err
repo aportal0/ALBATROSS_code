@@ -1,0 +1,321 @@
+[ECMWF-INFO -ecprofile] /usr/bin/bash NON_INTERACTIVE on ac6-175 at 20261130_140954.194, PID: 3889426, JOBID: 35276605
+[ECMWF-INFO -ecprofile] $SCRATCH=/ec/res4/scratch/ecme4047
+[ECMWF-INFO -ecprofile] $PERM=/perm/ecme4047
+[ECMWF-INFO -ecprofile] $HPCPERM=/ec/res4/hpcperm/ecme4047
+[ECMWF-INFO -ecprofile] $TMPDIR=/etc/ecmwf/ssd/ssd1/tmpdirs/ecme4047.35276605
+[ECMWF-INFO -ecprofile] $SCRATCHDIR=/ec/res4/scratchdir/ecme4047/5/35276605
+/usr/local/apps/python3/3.13.13-01/lib/python3.13/site-packages/distributed/client.py:3398: UserWarning: Sending large graph of size 239.88 MiB.
+This may cause some slowdown.
+Consider loading the data with Dask directly
+ or using futures or delayed objects to embed the data into the graph without repetition.
+See also https://docs.dask.org/en/stable/best-practices.html#load-data-with-dask for more information.
+  warnings.warn(
+/usr/local/apps/python3/3.13.13-01/lib/python3.13/site-packages/distributed/client.py:3398: UserWarning: Sending large graph of size 239.88 MiB.
+This may cause some slowdown.
+Consider loading the data with Dask directly
+ or using futures or delayed objects to embed the data into the graph without repetition.
+See also https://docs.dask.org/en/stable/best-practices.html#load-data-with-dask for more information.
+  warnings.warn(
+/usr/local/apps/python3/3.13.13-01/lib/python3.13/site-packages/distributed/client.py:3398: UserWarning: Sending large graph of size 239.88 MiB.
+This may cause some slowdown.
+Consider loading the data with Dask directly
+ or using futures or delayed objects to embed the data into the graph without repetition.
+See also https://docs.dask.org/en/stable/best-practices.html#load-data-with-dask for more information.
+  warnings.warn(
+/usr/local/apps/python3/3.13.13-01/lib/python3.13/site-packages/distributed/client.py:3398: UserWarning: Sending large graph of size 239.88 MiB.
+This may cause some slowdown.
+Consider loading the data with Dask directly
+ or using futures or delayed objects to embed the data into the graph without repetition.
+See also https://docs.dask.org/en/stable/best-practices.html#load-data-with-dask for more information.
+  warnings.warn(
+/usr/local/apps/python3/3.13.13-01/lib/python3.13/site-packages/distributed/client.py:3398: UserWarning: Sending large graph of size 239.88 MiB.
+This may cause some slowdown.
+Consider loading the data with Dask directly
+ or using futures or delayed objects to embed the data into the graph without repetition.
+See also https://docs.dask.org/en/stable/best-practices.html#load-data-with-dask for more information.
+  warnings.warn(
+/usr/local/apps/python3/3.13.13-01/lib/python3.13/site-packages/distributed/client.py:3398: UserWarning: Sending large graph of size 239.88 MiB.
+This may cause some slowdown.
+Consider loading the data with Dask directly
+ or using futures or delayed objects to embed the data into the graph without repetition.
+See also https://docs.dask.org/en/stable/best-practices.html#load-data-with-dask for more information.
+  warnings.warn(
+/usr/local/apps/python3/3.13.13-01/lib/python3.13/site-packages/distributed/client.py:3398: UserWarning: Sending large graph of size 239.88 MiB.
+This may cause some slowdown.
+Consider loading the data with Dask directly
+ or using futures or delayed objects to embed the data into the graph without repetition.
+See also https://docs.dask.org/en/stable/best-practices.html#load-data-with-dask for more information.
+  warnings.warn(
+/usr/local/apps/python3/3.13.13-01/lib/python3.13/site-packages/distributed/client.py:3398: UserWarning: Sending large graph of size 227.89 MiB.
+This may cause some slowdown.
+Consider loading the data with Dask directly
+ or using futures or delayed objects to embed the data into the graph without repetition.
+See also https://docs.dask.org/en/stable/best-practices.html#load-data-with-dask for more information.
+  warnings.warn(
+/usr/local/apps/python3/3.13.13-01/lib/python3.13/site-packages/distributed/client.py:3398: UserWarning: Sending large graph of size 319.19 MiB.
+This may cause some slowdown.
+Consider loading the data with Dask directly
+ or using futures or delayed objects to embed the data into the graph without repetition.
+See also https://docs.dask.org/en/stable/best-practices.html#load-data-with-dask for more information.
+  warnings.warn(
+/usr/local/apps/python3/3.13.13-01/lib/python3.13/site-packages/distributed/client.py:3398: UserWarning: Sending large graph of size 319.19 MiB.
+This may cause some slowdown.
+Consider loading the data with Dask directly
+ or using futures or delayed objects to embed the data into the graph without repetition.
+See also https://docs.dask.org/en/stable/best-practices.html#load-data-with-dask for more information.
+  warnings.warn(
+/usr/local/apps/python3/3.13.13-01/lib/python3.13/site-packages/distributed/client.py:3398: UserWarning: Sending large graph of size 319.19 MiB.
+This may cause some slowdown.
+Consider loading the data with Dask directly
+ or using futures or delayed objects to embed the data into the graph without repetition.
+See also https://docs.dask.org/en/stable/best-practices.html#load-data-with-dask for more information.
+  warnings.warn(
+/usr/local/apps/python3/3.13.13-01/lib/python3.13/site-packages/distributed/client.py:3398: UserWarning: Sending large graph of size 319.19 MiB.
+This may cause some slowdown.
+Consider loading the data with Dask directly
+ or using futures or delayed objects to embed the data into the graph without repetition.
+See also https://docs.dask.org/en/stable/best-practices.html#load-data-with-dask for more information.
+  warnings.warn(
+/usr/local/apps/python3/3.13.13-01/lib/python3.13/site-packages/distributed/client.py:3398: UserWarning: Sending large graph of size 319.19 MiB.
+This may cause some slowdown.
+Consider loading the data with Dask directly
+ or using futures or delayed objects to embed the data into the graph without repetition.
+See also https://docs.dask.org/en/stable/best-practices.html#load-data-with-dask for more information.
+  warnings.warn(
+/usr/local/apps/python3/3.13.13-01/lib/python3.13/site-packages/distributed/client.py:3398: UserWarning: Sending large graph of size 319.19 MiB.
+This may cause some slowdown.
+Consider loading the data with Dask directly
+ or using futures or delayed objects to embed the data into the graph without repetition.
+See also https://docs.dask.org/en/stable/best-practices.html#load-data-with-dask for more information.
+  warnings.warn(
+/usr/local/apps/python3/3.13.13-01/lib/python3.13/site-packages/distributed/client.py:3398: UserWarning: Sending large graph of size 319.19 MiB.
+This may cause some slowdown.
+Consider loading the data with Dask directly
+ or using futures or delayed objects to embed the data into the graph without repetition.
+See also https://docs.dask.org/en/stable/best-practices.html#load-data-with-dask for more information.
+  warnings.warn(
+/usr/local/apps/python3/3.13.13-01/lib/python3.13/site-packages/distributed/client.py:3398: UserWarning: Sending large graph of size 303.23 MiB.
+This may cause some slowdown.
+Consider loading the data with Dask directly
+ or using futures or delayed objects to embed the data into the graph without repetition.
+See also https://docs.dask.org/en/stable/best-practices.html#load-data-with-dask for more information.
+  warnings.warn(
+/usr/local/apps/python3/3.13.13-01/lib/python3.13/site-packages/distributed/client.py:3398: UserWarning: Sending large graph of size 353.18 MiB.
+This may cause some slowdown.
+Consider loading the data with Dask directly
+ or using futures or delayed objects to embed the data into the graph without repetition.
+See also https://docs.dask.org/en/stable/best-practices.html#load-data-with-dask for more information.
+  warnings.warn(
+/usr/local/apps/python3/3.13.13-01/lib/python3.13/site-packages/distributed/client.py:3398: UserWarning: Sending large graph of size 353.18 MiB.
+This may cause some slowdown.
+Consider loading the data with Dask directly
+ or using futures or delayed objects to embed the data into the graph without repetition.
+See also https://docs.dask.org/en/stable/best-practices.html#load-data-with-dask for more information.
+  warnings.warn(
+/usr/local/apps/python3/3.13.13-01/lib/python3.13/site-packages/distributed/client.py:3398: UserWarning: Sending large graph of size 353.18 MiB.
+This may cause some slowdown.
+Consider loading the data with Dask directly
+ or using futures or delayed objects to embed the data into the graph without repetition.
+See also https://docs.dask.org/en/stable/best-practices.html#load-data-with-dask for more information.
+  warnings.warn(
+/usr/local/apps/python3/3.13.13-01/lib/python3.13/site-packages/distributed/client.py:3398: UserWarning: Sending large graph of size 353.18 MiB.
+This may cause some slowdown.
+Consider loading the data with Dask directly
+ or using futures or delayed objects to embed the data into the graph without repetition.
+See also https://docs.dask.org/en/stable/best-practices.html#load-data-with-dask for more information.
+  warnings.warn(
+/usr/local/apps/python3/3.13.13-01/lib/python3.13/site-packages/distributed/client.py:3398: UserWarning: Sending large graph of size 353.18 MiB.
+This may cause some slowdown.
+Consider loading the data with Dask directly
+ or using futures or delayed objects to embed the data into the graph without repetition.
+See also https://docs.dask.org/en/stable/best-practices.html#load-data-with-dask for more information.
+  warnings.warn(
+/usr/local/apps/python3/3.13.13-01/lib/python3.13/site-packages/distributed/client.py:3398: UserWarning: Sending large graph of size 353.18 MiB.
+This may cause some slowdown.
+Consider loading the data with Dask directly
+ or using futures or delayed objects to embed the data into the graph without repetition.
+See also https://docs.dask.org/en/stable/best-practices.html#load-data-with-dask for more information.
+  warnings.warn(
+/usr/local/apps/python3/3.13.13-01/lib/python3.13/site-packages/distributed/client.py:3398: UserWarning: Sending large graph of size 353.18 MiB.
+This may cause some slowdown.
+Consider loading the data with Dask directly
+ or using futures or delayed objects to embed the data into the graph without repetition.
+See also https://docs.dask.org/en/stable/best-practices.html#load-data-with-dask for more information.
+  warnings.warn(
+/usr/local/apps/python3/3.13.13-01/lib/python3.13/site-packages/distributed/client.py:3398: UserWarning: Sending large graph of size 335.52 MiB.
+This may cause some slowdown.
+Consider loading the data with Dask directly
+ or using futures or delayed objects to embed the data into the graph without repetition.
+See also https://docs.dask.org/en/stable/best-practices.html#load-data-with-dask for more information.
+  warnings.warn(
+/usr/local/apps/python3/3.13.13-01/lib/python3.13/site-packages/distributed/client.py:3398: UserWarning: Sending large graph of size 341.85 MiB.
+This may cause some slowdown.
+Consider loading the data with Dask directly
+ or using futures or delayed objects to embed the data into the graph without repetition.
+See also https://docs.dask.org/en/stable/best-practices.html#load-data-with-dask for more information.
+  warnings.warn(
+/usr/local/apps/python3/3.13.13-01/lib/python3.13/site-packages/distributed/client.py:3398: UserWarning: Sending large graph of size 341.85 MiB.
+This may cause some slowdown.
+Consider loading the data with Dask directly
+ or using futures or delayed objects to embed the data into the graph without repetition.
+See also https://docs.dask.org/en/stable/best-practices.html#load-data-with-dask for more information.
+  warnings.warn(
+/usr/local/apps/python3/3.13.13-01/lib/python3.13/site-packages/distributed/client.py:3398: UserWarning: Sending large graph of size 341.85 MiB.
+This may cause some slowdown.
+Consider loading the data with Dask directly
+ or using futures or delayed objects to embed the data into the graph without repetition.
+See also https://docs.dask.org/en/stable/best-practices.html#load-data-with-dask for more information.
+  warnings.warn(
+/usr/local/apps/python3/3.13.13-01/lib/python3.13/site-packages/distributed/client.py:3398: UserWarning: Sending large graph of size 341.85 MiB.
+This may cause some slowdown.
+Consider loading the data with Dask directly
+ or using futures or delayed objects to embed the data into the graph without repetition.
+See also https://docs.dask.org/en/stable/best-practices.html#load-data-with-dask for more information.
+  warnings.warn(
+/usr/local/apps/python3/3.13.13-01/lib/python3.13/site-packages/distributed/client.py:3398: UserWarning: Sending large graph of size 341.85 MiB.
+This may cause some slowdown.
+Consider loading the data with Dask directly
+ or using futures or delayed objects to embed the data into the graph without repetition.
+See also https://docs.dask.org/en/stable/best-practices.html#load-data-with-dask for more information.
+  warnings.warn(
+/usr/local/apps/python3/3.13.13-01/lib/python3.13/site-packages/distributed/client.py:3398: UserWarning: Sending large graph of size 341.85 MiB.
+This may cause some slowdown.
+Consider loading the data with Dask directly
+ or using futures or delayed objects to embed the data into the graph without repetition.
+See also https://docs.dask.org/en/stable/best-practices.html#load-data-with-dask for more information.
+  warnings.warn(
+/usr/local/apps/python3/3.13.13-01/lib/python3.13/site-packages/distributed/client.py:3398: UserWarning: Sending large graph of size 341.85 MiB.
+This may cause some slowdown.
+Consider loading the data with Dask directly
+ or using futures or delayed objects to embed the data into the graph without repetition.
+See also https://docs.dask.org/en/stable/best-practices.html#load-data-with-dask for more information.
+  warnings.warn(
+/usr/local/apps/python3/3.13.13-01/lib/python3.13/site-packages/distributed/client.py:3398: UserWarning: Sending large graph of size 324.76 MiB.
+This may cause some slowdown.
+Consider loading the data with Dask directly
+ or using futures or delayed objects to embed the data into the graph without repetition.
+See also https://docs.dask.org/en/stable/best-practices.html#load-data-with-dask for more information.
+  warnings.warn(
+/usr/local/apps/python3/3.13.13-01/lib/python3.13/site-packages/distributed/client.py:3398: UserWarning: Sending large graph of size 239.87 MiB.
+This may cause some slowdown.
+Consider loading the data with Dask directly
+ or using futures or delayed objects to embed the data into the graph without repetition.
+See also https://docs.dask.org/en/stable/best-practices.html#load-data-with-dask for more information.
+  warnings.warn(
+/usr/local/apps/python3/3.13.13-01/lib/python3.13/site-packages/distributed/client.py:3398: UserWarning: Sending large graph of size 227.87 MiB.
+This may cause some slowdown.
+Consider loading the data with Dask directly
+ or using futures or delayed objects to embed the data into the graph without repetition.
+See also https://docs.dask.org/en/stable/best-practices.html#load-data-with-dask for more information.
+  warnings.warn(
+/usr/local/apps/python3/3.13.13-01/lib/python3.13/site-packages/distributed/client.py:3398: UserWarning: Sending large graph of size 319.17 MiB.
+This may cause some slowdown.
+Consider loading the data with Dask directly
+ or using futures or delayed objects to embed the data into the graph without repetition.
+See also https://docs.dask.org/en/stable/best-practices.html#load-data-with-dask for more information.
+  warnings.warn(
+/usr/local/apps/python3/3.13.13-01/lib/python3.13/site-packages/distributed/client.py:3398: UserWarning: Sending large graph of size 303.22 MiB.
+This may cause some slowdown.
+Consider loading the data with Dask directly
+ or using futures or delayed objects to embed the data into the graph without repetition.
+See also https://docs.dask.org/en/stable/best-practices.html#load-data-with-dask for more information.
+  warnings.warn(
+/usr/local/apps/python3/3.13.13-01/lib/python3.13/site-packages/distributed/client.py:3398: UserWarning: Sending large graph of size 353.16 MiB.
+This may cause some slowdown.
+Consider loading the data with Dask directly
+ or using futures or delayed objects to embed the data into the graph without repetition.
+See also https://docs.dask.org/en/stable/best-practices.html#load-data-with-dask for more information.
+  warnings.warn(
+/usr/local/apps/python3/3.13.13-01/lib/python3.13/site-packages/distributed/client.py:3398: UserWarning: Sending large graph of size 335.51 MiB.
+This may cause some slowdown.
+Consider loading the data with Dask directly
+ or using futures or delayed objects to embed the data into the graph without repetition.
+See also https://docs.dask.org/en/stable/best-practices.html#load-data-with-dask for more information.
+  warnings.warn(
+/usr/local/apps/python3/3.13.13-01/lib/python3.13/site-packages/distributed/client.py:3398: UserWarning: Sending large graph of size 341.83 MiB.
+This may cause some slowdown.
+Consider loading the data with Dask directly
+ or using futures or delayed objects to embed the data into the graph without repetition.
+See also https://docs.dask.org/en/stable/best-practices.html#load-data-with-dask for more information.
+  warnings.warn(
+/usr/local/apps/python3/3.13.13-01/lib/python3.13/site-packages/distributed/client.py:3398: UserWarning: Sending large graph of size 324.74 MiB.
+This may cause some slowdown.
+Consider loading the data with Dask directly
+ or using futures or delayed objects to embed the data into the graph without repetition.
+See also https://docs.dask.org/en/stable/best-practices.html#load-data-with-dask for more information.
+  warnings.warn(
+/usr/local/apps/python3/3.13.13-01/lib/python3.13/site-packages/distributed/client.py:3398: UserWarning: Sending large graph of size 239.87 MiB.
+This may cause some slowdown.
+Consider loading the data with Dask directly
+ or using futures or delayed objects to embed the data into the graph without repetition.
+See also https://docs.dask.org/en/stable/best-practices.html#load-data-with-dask for more information.
+  warnings.warn(
+/usr/local/apps/python3/3.13.13-01/lib/python3.13/site-packages/distributed/client.py:3398: UserWarning: Sending large graph of size 227.87 MiB.
+This may cause some slowdown.
+Consider loading the data with Dask directly
+ or using futures or delayed objects to embed the data into the graph without repetition.
+See also https://docs.dask.org/en/stable/best-practices.html#load-data-with-dask for more information.
+  warnings.warn(
+/usr/local/apps/python3/3.13.13-01/lib/python3.13/site-packages/distributed/client.py:3398: UserWarning: Sending large graph of size 319.17 MiB.
+This may cause some slowdown.
+Consider loading the data with Dask directly
+ or using futures or delayed objects to embed the data into the graph without repetition.
+See also https://docs.dask.org/en/stable/best-practices.html#load-data-with-dask for more information.
+  warnings.warn(
+/usr/local/apps/python3/3.13.13-01/lib/python3.13/site-packages/distributed/client.py:3398: UserWarning: Sending large graph of size 303.22 MiB.
+This may cause some slowdown.
+Consider loading the data with Dask directly
+ or using futures or delayed objects to embed the data into the graph without repetition.
+See also https://docs.dask.org/en/stable/best-practices.html#load-data-with-dask for more information.
+  warnings.warn(
+/usr/local/apps/python3/3.13.13-01/lib/python3.13/site-packages/distributed/client.py:3398: UserWarning: Sending large graph of size 353.16 MiB.
+This may cause some slowdown.
+Consider loading the data with Dask directly
+ or using futures or delayed objects to embed the data into the graph without repetition.
+See also https://docs.dask.org/en/stable/best-practices.html#load-data-with-dask for more information.
+  warnings.warn(
+/usr/local/apps/python3/3.13.13-01/lib/python3.13/site-packages/distributed/client.py:3398: UserWarning: Sending large graph of size 335.51 MiB.
+This may cause some slowdown.
+Consider loading the data with Dask directly
+ or using futures or delayed objects to embed the data into the graph without repetition.
+See also https://docs.dask.org/en/stable/best-practices.html#load-data-with-dask for more information.
+  warnings.warn(
+/usr/local/apps/python3/3.13.13-01/lib/python3.13/site-packages/distributed/client.py:3398: UserWarning: Sending large graph of size 341.83 MiB.
+This may cause some slowdown.
+Consider loading the data with Dask directly
+ or using futures or delayed objects to embed the data into the graph without repetition.
+See also https://docs.dask.org/en/stable/best-practices.html#load-data-with-dask for more information.
+  warnings.warn(
+/usr/local/apps/python3/3.13.13-01/lib/python3.13/site-packages/distributed/client.py:3398: UserWarning: Sending large graph of size 324.74 MiB.
+This may cause some slowdown.
+Consider loading the data with Dask directly
+ or using futures or delayed objects to embed the data into the graph without repetition.
+See also https://docs.dask.org/en/stable/best-practices.html#load-data-with-dask for more information.
+  warnings.warn(
+[ECMWF-INFO -ecepilog] ----------------------------------------------------------------------------------------------------
+[ECMWF-INFO -ecepilog] This is the ECMWF job Epilogue
+[ECMWF-INFO -ecepilog] +++ Please report issues using the Support portal +++
+[ECMWF-INFO -ecepilog] +++ https://support.ecmwf.int                     +++
+[ECMWF-INFO -ecepilog] ----------------------------------------------------------------------------------------------------
+[ECMWF-INFO -ecepilog] Run at 2026-11-30T14:51:57 on ac
+[ECMWF-INFO -ecepilog] JobName                   : calibrate
+[ECMWF-INFO -ecepilog] JobID                     : 35276605
+[ECMWF-INFO -ecepilog] Submit                    : 2026-11-30T14:09:40
+[ECMWF-INFO -ecepilog] Start                     : 2026-11-30T14:09:49
+[ECMWF-INFO -ecepilog] End                       : 2026-11-30T14:51:57
+[ECMWF-INFO -ecepilog] QueuedTime                : 9.0
+[ECMWF-INFO -ecepilog] ElapsedRaw                : 2528
+[ECMWF-INFO -ecepilog] ExitCode                  : 0:0
+[ECMWF-INFO -ecepilog] DerivedExitCode           : 0:0
+[ECMWF-INFO -ecepilog] State                     : COMPLETED
+[ECMWF-INFO -ecepilog] Account                   : spitport
+[ECMWF-INFO -ecepilog] QOS                       : nf
+[ECMWF-INFO -ecepilog] User                      : ecme4047
+[ECMWF-INFO -ecepilog] StdOut                    : /etc/ecmwf/nfs/dh1_home_b/ecme4047/ALBATROSS_code/slurm/logs/calibrate_35276605.out
+[ECMWF-INFO -ecepilog] StdErr                    : /etc/ecmwf/nfs/dh1_home_b/ecme4047/ALBATROSS_code/slurm/logs/calibrate_35276605.err
+[ECMWF-INFO -ecepilog] NNodes                    : 1
+[ECMWF-INFO -ecepilog] NCPUS                     : 8
+[ECMWF-INFO -ecepilog] SBU                       : 47.930
+[ECMWF-INFO -ecepilog] jobtag                    : ecme4047-calibrate-1x8-/etc/ecmwf/nfs/dh1_home_b/ecme4047/ALBATROSS_code/slurm/logs/calibrate__JOBID_.out
+[ECMWF-INFO -ecepilog] ----------------------------------------------------------------------------------------------------
+

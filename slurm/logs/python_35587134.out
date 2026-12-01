@@ -1,0 +1,67 @@
+[ECMWF-INFO -sbatch] - -------------------------------------------------------------------------------------
+[ECMWF-INFO -sbatch] -  This is the ECMWF jobfilter
+[ECMWF-INFO -sbatch] -  +++ Please report issues using the Support portal +++
+[ECMWF-INFO -sbatch] -  +++ https://support.ecmwf.int                     +++
+[ECMWF-INFO -sbatch] -  /usr/local/bin/ecsbatch: size: 55091, mtime: Thu Oct  8 12:28:45 2026
+[ECMWF-INFO -sbatch] - -------------------------------------------------------------------------------------
+[ECMWF-INFO -sbatch] - Time at submit: Tue Dec  1 10:47:23 2026 (1796122043.9272141) on ac6-101.bullx:/etc/ecmwf/nfs/dh1_home_b/ecme4047/ALBATROSS_code/slurm
+[ECMWF-INFO -sbatch] - --- SLURM VARIABLES ---
+[ECMWF-INFO -sbatch] - EC_CLUSTER=ac
+[ECMWF-INFO -sbatch] - SLURM_EXPORT_ENV=ALL
+[ECMWF-INFO -sbatch] - SBATCH_EXPORT=NONE
+[ECMWF-INFO -sbatch] - -----------------------
+[ECMWF-INFO -sbatch] - jobscript: /etc/ecmwf/nfs/dh1_home_b/ecme4047/ALBATROSS_code/slurm/run_python_parallel.slurm
+[ECMWF-INFO -sbatch] - --- SCRIPT OPTIONS ---
+[ECMWF-INFO -sbatch] - #SBATCH --job-name=python
+[ECMWF-INFO -sbatch] - #SBATCH --output=logs/python_%j.out
+[ECMWF-INFO -sbatch] - #SBATCH --error=logs/python_%j.err
+[ECMWF-INFO -sbatch] - #SBATCH --time=04:00:00
+[ECMWF-INFO -sbatch] - #SBATCH --cpus-per-task=8
+[ECMWF-INFO -sbatch] - #SBATCH --mem=32G
+[ECMWF-INFO -sbatch] - -----------------------
+[ECMWF-INFO -sbatch] - --- POST-PROCESSED OPTIONS ---
+[ECMWF-INFO -sbatch] - ARG --positional=['run_python_parallel.slurm']
+[ECMWF-INFO -sbatch] - ARG --cpus_per_task=8
+[ECMWF-INFO -sbatch] - ARG --error=logs/python_%j.err
+[ECMWF-INFO -sbatch] - ARG --job_name=python
+[ECMWF-INFO -sbatch] - ARG --output=logs/python_%j.out
+[ECMWF-INFO -sbatch] - ARG --time=04:00:00
+[ECMWF-INFO -sbatch] - ARG --mem=32G
+[ECMWF-INFO -sbatch] - ------------------------------
+[ECMWF-INFO -sbatch] - No qos requested, assuming qos=nf
+[ECMWF-INFO -sbatch] - jobtag: ecme4047-python-1x8-/etc/ecmwf/nfs/dh1_home_b/ecme4047/ALBATROSS_code/slurm/logs/python__JOBID_.out
+[ECMWF-INFO -sbatch] - ------------------------------
+[ECMWF-INFO -sbatch] - Average Walltime 1404 with a Standard Deviation 2901
+[ECMWF-INFO -sbatch] - Runtime history
+[ECMWF-INFO -sbatch] -   Date               | Cores   Cluster   Walltime       Mem
+[ECMWF-INFO -sbatch] -   30.11.2026 - 09:41 | 8          ac         702        32G       
+[ECMWF-INFO -sbatch] -   26.11.2026 - 12:34 | 8          ac         2754       32G       
+[ECMWF-INFO -sbatch] -   25.11.2026 - 13:21 | 8          ac         9857       32G       
+[ECMWF-INFO -sbatch] -   25.11.2026 - 11:15 | 8          ac         723        32G       
+[ECMWF-INFO -sbatch] -   18.11.2026 - 13:38 | 8          ac         57         32G       
+[ECMWF-INFO -sbatch] -   16.11.2026 - 09:19 | 8          ac         68         32G       
+[ECMWF-INFO -sbatch] -   11.11.2026 - 08:52 | 8          ac         22         32G       
+[ECMWF-INFO -sbatch] -   09.11.2026 - 09:21 | 8          ac         99         32G       
+[ECMWF-INFO -sbatch] -   04.11.2026 - 16:00 | 8          ac         7773       32G       
+[ECMWF-INFO -sbatch] -   04.11.2026 - 13:55 | 8          ac         80         32G       
+[ECMWF-INFO -sbatch] -   03.11.2026 - 13:43 | 8          ac         81         32G       
+[ECMWF-INFO -sbatch] -   03.11.2026 - 13:19 | 8          ac         98         32G       
+[ECMWF-INFO -sbatch] -   12.10.2026 - 10:24 | 8          ac         35         32G       
+[ECMWF-INFO -sbatch] -   12.10.2026 - 09:25 | 8          ac         34         32G       
+[ECMWF-INFO -sbatch] -   12.10.2026 - 08:44 | 8          ac         35         32G       
+[ECMWF-INFO -sbatch] -   12.10.2026 - 08:29 | 8          ac         48         32G       
+[ECMWF-INFO -sbatch] - ['/usr/bin/sbatch', '--cpus-per-task=8', '--error=logs/python_%j.err', '--job-name=python', '--output=logs/python_%j.out', '--time=04:00:00', '--mem=32G', '--qos=nf', '--licenses=h2resw01', '--export=EC_user_time_limit=04:00:00', '/etc/ecmwf/nfs/dh1_home_b/ecme4047/ALBATROSS_code/slurm/run_python_parallel.slurm']
+[ECMWF-INFO -sbatch] - sbatch executed on ac
+[ECMWF-INFO -sbatch] - Job queued on ac using method local
+[ECMWF-INFO -sbatch] - Submitted batch job 35587134
+WARNING: The MAMBA_ROOT_PREFIX environment variable is not set.
+WARNING: This is required for mamba to work correctly as of 2.0.
+WARNING: 
+WARNING: For now, we are setting 'MAMBA_ROOT_PREFIX' to '/usr/local/apps/conda/26.1.1-3'.
+WARNING: 
+WARNING: Please make sure this is consistent with your installation or alternatively (by order of preference):
+WARNING:   - rerun 'mamba shell init' to initialize mamba for your current shell
+WARNING:   - manually set 'MAMBA_ROOT_PREFIX' to the root of your installation in your shell profile script.
+WARNING:   - use the '-r,--root-prefix' CLI option when calling mamba.
+WARNING: 
+WARNING: This message originates from /usr/local/apps/conda/26.1.1-3/etc/profile.d/mamba.sh

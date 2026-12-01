@@ -7,7 +7,7 @@
 #SBATCH --ntasks=1
 #SBATCH --cpus-per-task=8
 #SBATCH --mem=32G
-#SBATCH --time=01:00:00
+#SBATCH --time=02:00:00
 #SBATCH --output=logs/calibrate_%j.out
 #SBATCH --error=logs/calibrate_%j.err
 
@@ -31,6 +31,5 @@ export MKL_NUM_THREADS=1
 
 # ---- run -------------------------------------------------------------
 PYTHON_DIR="/home/ecme4047/ALBATROSS_code/python"
-srun --cpu-bind=cores python3 ${PYTHON_DIR}/calibrate_seasfc_to_obs_parallel.py
-# srun --cpu-bind=cores python3 ${PYTHON_DIR}/drydays_seasfc_obs_parallel.py
+srun --cpu-bind=cores python3 ${PYTHON_DIR}/calibrate_seasfc_to_obs.py
 
