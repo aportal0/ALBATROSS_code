@@ -20,7 +20,7 @@ import numpy as np
 import xarray as xr
 
 # ---------------------------------------------------------------- parameters
-month_init = 4                     # target init month, 1..12
+month_init = 7                     # target init month, 1..12
 country    = "Madagascar"           # region tag used in the filename
 year_range = [1993, 2025]           # [y0, yN] inclusive
 variables  = ["mn2t24", "mx2t24", "tp"]   # all three processed in one run

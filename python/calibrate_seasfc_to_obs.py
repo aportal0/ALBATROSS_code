@@ -78,7 +78,7 @@ RUN_VARIABLES = ["pr", "tmax", "tmin"]
 REGION      = "Madagascar"
 TRAIN_YEARS = range(1993, 2022 + 1)
 VERIF_YEARS = range(1993, 2025 + 1)
-INIT_MONTH  = 4
+INIT_MONTH  = 7
 
 N_MONTHS    = 4
 

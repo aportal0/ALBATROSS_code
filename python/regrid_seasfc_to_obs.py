@@ -9,7 +9,7 @@ import functions_spei as fSPEI
 # Parameters and paths
 # -----------------------------
 model = "ecmwf51"
-init  = 4
+init  = 7
 list_var = ["tp", "mx2t24", "mn2t24"]                          # ["t2m-max", "t2m-min", "tp"]
 
 dir_scratch = fSPEI.get_scratch_path()

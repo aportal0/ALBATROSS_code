@@ -12,13 +12,14 @@ import calendar
 dir_scratch = fSPEI.get_scratch_path()
 
 dir_mswep = dir_scratch + "MSWEP/MSWEP_V316_test/Past/Daily/"
+dir_mswep_nrt = dir_scratch + "MSWEP/MSWEP_V316_test/NRT/Daily/"
 dir_era5  = dir_scratch + "ERA5-Land/t2m/daily/"
 dir_out   = dir_mswep + "regridded_ERA5-Land/"
 
-country = "Madagascar"
+country = "Ghana"
 weights_file = os.path.join(dir_out, f"weights_mswep_to_era5land_{country.lower()}.nc")
 
-years = range(1993, 2024 + 1)
+years = range(1993, 2025 + 1)
 
 os.makedirs(dir_out, exist_ok=True)
 
@@ -66,9 +67,14 @@ def open_mswep_daily_file(year, day_no):
     Open one MSWEP daily file named YYYYDDD.nc
     """
     fname = f"{year}{day_no:03d}.nc"
-    fpath = os.path.join(dir_mswep, fname)
+    fpath = None
+    for base in (dir_mswep, dir_mswep_nrt):
+        candidate = os.path.join(base, fname)
+        if os.path.exists(candidate):
+            fpath = candidate
+            break
 
-    if not os.path.exists(fpath):
+    if fpath is None:
         return None
 
     ds = xr.open_dataset(fpath)
