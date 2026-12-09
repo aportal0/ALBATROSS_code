@@ -46,7 +46,7 @@ FORCE_RECOMPUTE = False  # True to ignore saved precip and et0 files
 
 # --- forecast branch -------------------------------------------------------
 # The init month whose seasonal run is used, 1..12.
-FORECAST_INIT_MONTH = 7
+FORECAST_INIT_MONTH = 1
 
 # The hindcast span in the monthly forecast FILENAMES. This is the file
 # naming span, not the analysis span -- monthly_mean.py writes whatever
@@ -56,7 +56,7 @@ FORECAST_YEARS = (1993, 2025)
 # Lead windows to compute, as tuples of lead months. (1,) is the lead-1 SPEI;
 # (1, 2, 3) is the lead-1-to-3 SPEI. The forecast balance is built once and
 # shared by every window.
-FORECAST_WINDOWS = [(1,), (1, 2, 3)]
+FORECAST_WINDOWS = [(0, 1, 2)]
 
 
 # --------------------------------------------------------------------------

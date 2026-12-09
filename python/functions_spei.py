@@ -745,7 +745,7 @@ def forecast_monthly_file(root, kind, init_month, country, years):
     """Path to the merged monthly forecast file from monthly_mean.py."""
     var, calib = FORECAST_VARS[kind]
     y0, y1 = years
-    name = (f"{var}_monthly_lead1-3_init{init_month:02d}_{y0}-{y1}_"
+    name = (f"{var}_monthly_lead0-3_init{init_month:02d}_{y0}-{y1}_"
             f"{country}_res_ERA5-Land_qdm_{calib}.nc")
     return f"{root}/init_{init_month:02d}/{var}/{name}"
 
@@ -1146,7 +1146,7 @@ def write_forecast_balance(balance, out_dir, method, init_month, country,
 
 
 def run_forecast_spei(paths, country, init_month, method,
-                      windows=((1,), (1, 2, 3)), years=(1993, 2025),
+                      windows, years,
                       lsm=None, verbose=True):
     """Forecast SPEI for one init month, over one or more lead windows.
 

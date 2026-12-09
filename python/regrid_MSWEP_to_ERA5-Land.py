@@ -16,10 +16,10 @@ dir_mswep_nrt = dir_scratch + "MSWEP/MSWEP_V316_test/NRT/Daily/"
 dir_era5  = dir_scratch + "ERA5-Land/t2m/daily/"
 dir_out   = dir_mswep + "regridded_ERA5-Land/"
 
-country = "Ghana"
+country = "Madagascar"
 weights_file = os.path.join(dir_out, f"weights_mswep_to_era5land_{country.lower()}.nc")
 
-years = range(1993, 2025 + 1)
+years = range(2025, 2026 + 1)
 
 os.makedirs(dir_out, exist_ok=True)
 
