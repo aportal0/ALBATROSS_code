@@ -62,11 +62,11 @@ from scipy import stats
 # ----------------------------------------------------------------------
 COUNTRY = "Madagascar"
 METHOD = "Mod-Hargreaves"
-INIT_MONTH   = 7
+INIT_MONTH   = 1
 INIT_YEAR    = 1993        # first init year in the file
 INIT_END_YEAR = 2025       # last init year in the file
 LEADS        = (0, 1, 2)   # zero-based lead positions -> Nov, Dec, Jan
-LEAD_OFFSET  = 1           # lead n = init + n months  -> lead 1 = November
+LEAD_OFFSET  = 0           # lead n = init + n months  -> lead 1 = November
 LEAD_STR = "".join(str(L + LEAD_OFFSET) for L in LEADS)
 
 DIR_FCST = f"/ec/res4/scratch/ecme4047/C3S_seasonal/ecmwf51/monthly/init_{INIT_MONTH:02d}/SPEI/"

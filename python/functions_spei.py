@@ -792,61 +792,62 @@ def open_monthly_forecast(root, kind, init_month, country, years,
     return da.transpose("lead", "number", "init_year", "lat", "lon")
 
 
-def resolve_target_months(init_month, n=3):
-    """Calendar months reached init+1 .. init+n, wrapped into 1..12."""
-    return [(init_month + k - 1) % 12 + 1 for k in range(1, n + 1)]
+def resolve_target_months(init_month, leads):
+    """Calendar month of each lead (lead 0 = init month), wrapped into 1..12."""
+    return {int(l): (init_month + int(l) - 1) % 12 + 1 for l in leads}
+
+
+def _target_year(init_month, lead, init_year):
+    """Calendar year of a lead's target month (handles the Dec->Jan wrap)."""
+    return int(init_year) + (init_month - 1 + int(lead)) // 12
 
 
 def forecast_balance_monthly(root, country, init_month, method,
-                             years=(1993, 2025), months=None,
+                             years=(1993, 2025), leads=None,
                              drop_first_month=False, lsm=None,
                              verbose=True):
-    """Forecast water balance P - ET0, per ensemble member, from monthly forecasts.
+    """Forecast water balance P - ET0, per member, from monthly forecasts.
 
-    Returns a DataArray with dims (lead, number, init_year, lat, lon), in
-    mm/month. Lead 1 is kept by default: the ~10-day deficit in the first
-    month is accepted rather than dropped, so a 3-lead window really is three
-    months.
-    ET0 is Hargreaves-family on the forecast temperatures, so the balance is
-    internally consistent rather than borrowing the observed ET0 climatology.
-
-    Ra and the days-in-month factor are derived from the integer `year` and
-    the target month of each lead, since the monthly file carries no datetime
-    axis.
+    Returns (lead, number, init_year, lat, lon) in mm/month. The leads are
+    read from the file (0..3 for the obs-filled files). Lead 0 is the init
+    month, already completed with observations by monthly_mean.py.
     """
-    if months is None:
-        months = resolve_target_months(init_month, 3)
-    leads_all = list(range(1, len(months) + 1))
-
     tp = open_monthly_forecast(root, "precip", init_month, country, years)
     mx = open_monthly_forecast(root, "tmax", init_month, country, years)
     mn = open_monthly_forecast(root, "tmin", init_month, country, years)
+
+    # all three variables must carry the same leads
+    file_leads = [int(l) for l in tp["lead"].values]
+    for name, da in (("tmax", mx), ("tmin", mn)):
+        if [int(l) for l in da["lead"].values] != file_leads:
+            raise ValueError(f"{name} leads {list(da['lead'].values)} "
+                             f"differ from precip leads {file_leads}")
+
+    if leads is None:
+        leads = file_leads
+    if drop_first_month:
+        leads = [l for l in leads if l != min(file_leads)]
+        if verbose:
+            print(f"[fcst] dropped lead {min(file_leads)}; kept {leads}")
+    missing = [l for l in leads if l not in file_leads]
+    if missing:
+        raise ValueError(f"leads {missing} not in file; available {file_leads}")
+
+    tp, mx, mn = (da.sel(lead=leads) for da in (tp, mx, mn))
 
     # C3S temperatures are Kelvin.
     mx = to_celsius(mx, mx)
     mn = to_celsius(mn, mn)
 
-    lead_month = {l: m for l, m in zip(leads_all, months)}
+    lead_month = resolve_target_months(init_month, leads)
+    if verbose:
+        print(f"[fcst] init {init_month:02d}: lead -> month {lead_month}")
 
-    if drop_first_month:
-        keep = [l for l in leads_all if l != leads_all[0]]
-        tp = tp.sel(lead=keep)
-        mx = mx.sel(lead=keep)
-        mn = mn.sel(lead=keep)
-        relabel = {l: i + 1 for i, l in enumerate(keep)}
-        tp = tp.assign_coords(lead=[relabel[l] for l in keep])
-        mx = mx.assign_coords(lead=[relabel[l] for l in keep])
-        mn = mn.assign_coords(lead=[relabel[l] for l in keep])
-        lead_month = {relabel[l]: lead_month[l] for l in keep}
-        if verbose:
-            print(f"[fcst] dropped lead {leads_all[0]} (partial month); "
-                  f"kept leads {keep} -> renumbered 1..{len(keep)}")
-
-    # Days in the target month of each lead, per hindcast year.
+    # Days in each lead's target month, in that month's own calendar year
     years_da = tp["init_year"]
     n_days = xr.DataArray(
-        [[_days_in_month(lead_month[l], int(y)) for y in years_da.values]
-         for l in tp["lead"].values],
+        [[_days_in_month(lead_month[l], _target_year(init_month, l, y))
+          for y in years_da.values] for l in leads],
         dims=("lead", "init_year"),
         coords={"lead": tp["lead"], "init_year": years_da},
     )
@@ -864,10 +865,11 @@ def forecast_balance_monthly(root, country, init_month, method,
     pet = (et0 * n_days).rename("pet")
     pet.attrs["units"] = "mm/month"
 
-    precip, pet = xr.align(tp.rename("precip"), pet, join="inner")
+    precip, pet = xr.align(tp.rename("precip"), pet, join="exact")
     balance = (precip - pet).rename("balance")
-    balance.attrs["units"] = "mm/month"
-    balance.attrs["long_name"] = "forecast climatic water balance (P - ET0)"
+    balance.attrs.update(units="mm/month",
+                         long_name="forecast climatic water balance (P - ET0)",
+                         leads=list(leads))
 
     if lsm is not None:
         balance = balance.where(lsm > 0.5)
@@ -1137,8 +1139,9 @@ def write_forecast_balance(balance, out_dir, method, init_month, country,
     """
     os.makedirs(out_dir, exist_ok=True)
     y0, y1 = years
-    name = (f"water-balance_{method}_monthly_lead1-3_init{init_month:02d}"
-            f"_{y0}-{y1}_{country}.nc")
+    lv = [int(l) for l in balance["lead"].values]
+    name = (f"water-balance_{method}_monthly_lead{lv[0]}-{lv[-1]}"
+            f"_init{init_month:02d}_{y0}-{y1}_{country}.nc")
     balance.to_netcdf(os.path.join(out_dir, name))
     if verbose:
         print(f"[SPEI-fcst] saved {name}", flush=True)

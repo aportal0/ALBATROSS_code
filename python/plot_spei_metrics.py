@@ -42,7 +42,7 @@ INIT_MONTH   = 3
 COUNTRY = "Madagascar"
 METHOD_LABEL = "Mod-Hargreaves"
 YEAR_RANGE = [1993, 2025]
-LEAD_STR = "123"
+LEAD_STR = "012"
 
 _DIR_SCORES = ("/home/alice/Desktop/UniBo/data/C3S_seasonal/ecmwf51/monthly/"
         f"init_{INIT_MONTH:02d}/SPEI/")
