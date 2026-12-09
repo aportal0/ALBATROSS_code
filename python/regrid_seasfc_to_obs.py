@@ -9,14 +9,14 @@ import functions_spei as fSPEI
 # Parameters and paths
 # -----------------------------
 model = "ecmwf51"
-init  = 7
-list_var = ["tp", "mx2t24", "mn2t24"]                          # ["t2m-max", "t2m-min", "tp"]
+init  = 5
+list_var = ["tp"]                        # ["t2m-max", "t2m-min", "tp"]
 
 dir_scratch = fSPEI.get_scratch_path()
 dir_era5  = dir_scratch + "ERA5-Land/t2m/daily/"
 dir_model = dir_scratch + f"C3S_seasonal/{model}/"
 
-country = "Madagascar"
+country = "Ghana"
 
 # one weights file per method
 method_patch = "patch"

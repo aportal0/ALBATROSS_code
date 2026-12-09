@@ -69,16 +69,16 @@ except ImportError:  # pragma: no cover
 # run_one_variable(), so the body below is your original code unchanged.
 #
 # SET THIS. Any subset of _CFG, in the order you want them run.
-RUN_VARIABLES = ["pr", "tmax", "tmin"]
+RUN_VARIABLES = ["pr"] #, "tmax", "tmin"]
 
 
 # ======================================================================
 # shared configuration (same for every variable)
 # ======================================================================
-REGION      = "Madagascar"
+REGION      = "Ghana"
 TRAIN_YEARS = range(1993, 2022 + 1)
 VERIF_YEARS = range(1993, 2025 + 1)
-INIT_MONTH  = 7
+INIT_MONTH  = 5
 
 N_MONTHS    = 4
 
