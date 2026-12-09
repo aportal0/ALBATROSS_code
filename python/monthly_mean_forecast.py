@@ -17,14 +17,14 @@ import numpy as np
 import xarray as xr
 
 # ---------------------------------------------------------------- parameters
-month_init = 1  
+INIT_MONTH = int(os.environ.get("INIT_MONTH", 1))  
 country    = "Madagascar"
 year_range = [1993, 2025]
-variables  = ["tp"]                # ["mn2t24", "mx2t24", "tp"]
+variables  = ["mn2t24", "mx2t24", "tp"]
 N_OBS_DAYS = 10                    # days missing at the start of the forecast
 # ---------------------------------------------------------------------------
 
-INIT_TAG = f"init{month_init:02d}"
+INIT_TAG = f"init{INIT_MONTH:02d}"
 
 VAR_PAR = {
     "mn2t24": ["ERA5-Land", "mean"],
@@ -116,7 +116,7 @@ def _spatial_names(da):
     return lat, lon
 
 
-# ------------------------------------------------------------ leads 1..3
+# ------------------------------------------------------------ leads 
 def reduce_one(path, variable, month, month_offset):
     array = array_name(variable)
     with xr.open_dataset(path) as ds:
@@ -280,7 +280,7 @@ def process_variable(variable, month_init, country, year_range):
 
 def main():
     for variable in variables:
-        process_variable(variable, month_init, country, year_range)
+        process_variable(variable, INIT_MONTH , country, year_range)
 
 
 if __name__ == "__main__":

@@ -1,0 +1,67 @@
+[ECMWF-INFO -ecprofile] /usr/bin/bash NON_INTERACTIVE on ac6-151 at 20261209_103718.176, PID: 500921, JOBID: 38192641
+[ECMWF-INFO -ecprofile] $SCRATCH=/ec/res4/scratch/ecme4047
+[ECMWF-INFO -ecprofile] $PERM=/perm/ecme4047
+[ECMWF-INFO -ecprofile] $HPCPERM=/ec/res4/hpcperm/ecme4047
+[ECMWF-INFO -ecprofile] $TMPDIR=/etc/ecmwf/ssd/ssd1/tmpdirs/ecme4047.38192641
+[ECMWF-INFO -ecprofile] $SCRATCHDIR=/ec/res4/scratchdir/ecme4047/1/38192641
+
+Lmod is automatically replacing "prgenv/gnu" with "conda/26.1.1-3".
+
+-------------------------------------------------------------------------------
+There are messages associated with the following module(s):
+-------------------------------------------------------------------------------
+
+conda/26.1.1-3:
+   Using conda effectively disables any other loaded modules. Use "module
+   reset" to return to the default environment.
+
+-------------------------------------------------------------------------------
+
+Traceback (most recent call last):
+  File "/home/ecme4047/ALBATROSS_code/python/compute_et0_spei.py", line 149, in <module>
+    sys.exit(main())
+             ~~~~^^
+  File "/home/ecme4047/ALBATROSS_code/python/compute_et0_spei.py", line 139, in main
+    fSPEI.run_forecast_spei(
+    ~~~~~~~~~~~~~~~~~~~~~~~^
+        paths, COUNTRY, FORECAST_INIT_MONTH, method,
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+        windows=FORECAST_WINDOWS, years=FORECAST_YEARS,
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+        lsm=lsm_fc)
+        ^^^^^^^^^^^
+  File "/etc/ecmwf/nfs/dh1_home_b/ecme4047/ALBATROSS_code/python/functions_spei.py", line 1165, in run_forecast_spei
+    balance = forecast_balance_monthly(
+        paths["forecast_root"], country, init_month, method,
+        years=years, lsm=lsm, verbose=verbose)
+  File "/etc/ecmwf/nfs/dh1_home_b/ecme4047/ALBATROSS_code/python/functions_spei.py", line 848, in forecast_balance_monthly
+    [[_days_in_month(lead_month[l], int(y)) for y in years_da.values]
+                     ~~~~~~~~~~^^^
+KeyError: np.int64(0)
+[ECMWF-INFO -ecepilog] ----------------------------------------------------------------------------------------------------
+[ECMWF-INFO -ecepilog] This is the ECMWF job Epilogue
+[ECMWF-INFO -ecepilog] +++ Please report issues using the Support portal +++
+[ECMWF-INFO -ecepilog] +++ https://support.ecmwf.int                     +++
+[ECMWF-INFO -ecepilog] ----------------------------------------------------------------------------------------------------
+[ECMWF-INFO -ecepilog] Run at 2026-12-09T10:37:27 on ac
+[ECMWF-INFO -ecepilog] JobName                   : python
+[ECMWF-INFO -ecepilog] JobID                     : 38192641
+[ECMWF-INFO -ecepilog] Submit                    : 2026-12-09T10:37:13
+[ECMWF-INFO -ecepilog] Start                     : 2026-12-09T10:37:14
+[ECMWF-INFO -ecepilog] End                       : 2026-12-09T10:37:27
+[ECMWF-INFO -ecepilog] QueuedTime                : 1.0
+[ECMWF-INFO -ecepilog] ElapsedRaw                : 13
+[ECMWF-INFO -ecepilog] ExitCode                  : 1:0
+[ECMWF-INFO -ecepilog] DerivedExitCode           : 0:0
+[ECMWF-INFO -ecepilog] State                     : FAILED
+[ECMWF-INFO -ecepilog] Account                   : spitport
+[ECMWF-INFO -ecepilog] QOS                       : nf
+[ECMWF-INFO -ecepilog] User                      : ecme4047
+[ECMWF-INFO -ecepilog] StdOut                    : /etc/ecmwf/nfs/dh1_home_b/ecme4047/ALBATROSS_code/slurm/logs/python_38192641.out
+[ECMWF-INFO -ecepilog] StdErr                    : /etc/ecmwf/nfs/dh1_home_b/ecme4047/ALBATROSS_code/slurm/logs/python_38192641.err
+[ECMWF-INFO -ecepilog] NNodes                    : 1
+[ECMWF-INFO -ecepilog] NCPUS                     : 8
+[ECMWF-INFO -ecepilog] SBU                       : 0.246
+[ECMWF-INFO -ecepilog] jobtag                    : ecme4047-python-1x8-/etc/ecmwf/nfs/dh1_home_b/ecme4047/ALBATROSS_code/slurm/logs/python__JOBID_.out
+[ECMWF-INFO -ecepilog] ----------------------------------------------------------------------------------------------------
+

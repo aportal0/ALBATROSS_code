@@ -1,0 +1,5 @@
+2026-12-04 11:23:00 --- start: dir=/ec/res4/scratch/ecme4047 dry_run=0 user=ecme4047 host=ac6-102.bullx ---
+2026-12-04 11:27:06 --- start: dir=/ec/res4/scratch/ecme4047 dry_run=0 user=ecme4047 host=ac6-102.bullx ---
+2026-12-04 11:37:38 --- start: dir=/ec/res4/scratch/ecme4047 dry_run=1 user=ecme4047 host=ac6-100.bullx ---
+2026-12-04 11:40:23 --- start: dir=/ec/res4/scratch/ecme4047 dry_run=0 user=ecme4047 host=ac6-100.bullx ---
+2026-12-04 11:58:33 --- done: files_touched=19070 dirs_touched=283 empty_skipped=0 finished=2026-12-04 11:58:33 ---

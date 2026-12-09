@@ -46,7 +46,7 @@ FORCE_RECOMPUTE = False  # True to ignore saved precip and et0 files
 
 # --- forecast branch -------------------------------------------------------
 # The init month whose seasonal run is used, 1..12.
-FORECAST_INIT_MONTH = 1
+INIT_MONTH = int(os.environ.get("INIT_MONTH", 1))
 
 # The hindcast span in the monthly forecast FILENAMES. This is the file
 # naming span, not the analysis span -- monthly_mean.py writes whatever
@@ -137,7 +137,7 @@ def main() -> int:
 
         for method in methods:
             fSPEI.run_forecast_spei(
-                paths, COUNTRY, FORECAST_INIT_MONTH, method,
+                paths, COUNTRY, INIT_MONTH, method,
                 windows=FORECAST_WINDOWS, years=FORECAST_YEARS,
                 lsm=lsm_fc)
 

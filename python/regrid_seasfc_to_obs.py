@@ -9,14 +9,14 @@ import functions_spei as fSPEI
 # Parameters and paths
 # -----------------------------
 model = "ecmwf51"
-init  = 5
-list_var = ["tp"]                        # ["t2m-max", "t2m-min", "tp"]
+INIT_MONTH = int(os.environ.get("INIT_MONTH", 1))
+list_var = ["t2m-max", "t2m-min", "tp"]
 
 dir_scratch = fSPEI.get_scratch_path()
 dir_era5  = dir_scratch + "ERA5-Land/t2m/daily/"
 dir_model = dir_scratch + f"C3S_seasonal/{model}/"
 
-country = "Ghana"
+country = "Madagascar"
 
 # one weights file per method
 method_patch = "patch"
@@ -155,17 +155,17 @@ regridder_patch = make_regridder(sample_src, target, method_patch, weights_patch
 regridder_cons = make_regridder(sample_src, target, method_cons, weights_cons)
 
 for var in list_var:
-    dir_in  = dir_model + f"24h/init_{init:02d}/{var}/"
-    dir_out = dir_model + f"24h/init_{init:02d}/{var}/regridded_ERA5-Land/"
+    dir_in  = dir_model + f"24h/init_{INIT_MONTH:02d}/{var}/"
+    dir_out = dir_model + f"24h/init_{INIT_MONTH:02d}/{var}/regridded_ERA5-Land/"
     os.makedirs(dir_out, exist_ok=True)
 
     is_precip = (var == "tp")
     method_used = method_patch
 
     for year in years:
-        da_year = open_model_file(model, var, year, init)
+        da_year = open_model_file(model, var, year, INIT_MONTH)
         if da_year is None:
-            print(f"Missing file: {var}_24h_{model}_init{year}{init:02d}_subsaharan-africa.nc")
+            print(f"Missing file: {var}_24h_{model}_init{year}{INIT_MONTH:02d}_subsaharan-africa.nc")
             continue
 
         # Deaccumulate precipitation values
@@ -186,7 +186,7 @@ for var in list_var:
         ds_out = xr.Dataset({var: da_rg})
         out_file = os.path.join(
             dir_out,
-            f"{var}_24h_{model}_init{year}{init:02d}_{country}_res_ERA5-Land_{method_used}.nc"
+            f"{var}_24h_{model}_init{year}{INIT_MONTH:02d}_{country}_res_ERA5-Land_{method_used}.nc"
         )
         ds_out.to_netcdf(out_file)
         print(f"Saved {out_file}")

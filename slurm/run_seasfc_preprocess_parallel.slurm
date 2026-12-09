@@ -1,7 +1,7 @@
 #!/bin/bash
-#SBATCH --job-name=python
-#SBATCH --output=logs/preprocess_%j.out
-#SBATCH --error=logs/preprocess_%j.err
+#SBATCH --job-name=mon2
+#SBATCH --output=logs/preprocess_mon2_%j.out
+#SBATCH --error=logs/preprocess_mon2_%j.err
 #SBATCH --account=spitport
 #SBATCH --qos=nf
 #SBATCH --partition=gpil
@@ -13,6 +13,9 @@
 
 # Directory
 dir_code="/home/ecme4047/ALBATROSS_code/python/"
+
+# ---- init month (set this before running) ----
+export INIT_MONTH=2          # <-- month of initialization, 1-12
 
 # dask reads these from the environment at worker start
 export DASK_DISTRIBUTED__WORKER__MEMORY__TARGET=0.80
@@ -26,16 +29,15 @@ export MKL_NUM_THREADS=1
 export NUMEXPR_NUM_THREADS=1
 
 # Run job
-#### CHECK init_month before RUNNING ####
 
-module load conda
-conda activate xesmf_env
-python ${dir_code}regrid_seasfc_to_obs.py
-
-module reset
-module load prgenv/intel          # or: prgenv/gnu, cdo, etc.
-module load python3               # ECMWF's python3 module
-srun --cpu-bind=cores python3 ${dir_code}/calibrate_seasfc_to_obs.py
+# module load conda
+# conda activate xesmf_env
+# python ${dir_code}regrid_seasfc_to_obs.py
+# 
+# module reset
+# module load prgenv/intel          # or: prgenv/gnu, cdo, etc.
+# module load python3               # ECMWF's python3 module
+# srun --cpu-bind=cores python3 ${dir_code}/calibrate_seasfc_to_obs.py
 
 module reset
 module load conda
