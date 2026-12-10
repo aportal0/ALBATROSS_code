@@ -24,12 +24,12 @@ MONTHS = list(calendar.month_abbr)[1:]
 
 # fixed colourbar boundaries, one list per score
 TICKS = {
-    "corr":  np.round(np.arange(-0.55, 0.5501, 0.10), 2),   # -0.55 .. 0.55
+    "corr":  np.round(np.arange(-0.75, 0.7501, 0.10), 2),   # -0.75 .. 0.75
     "crps":  np.round(np.arange(0.30, 0.8001, 0.05), 2),    #  0.30 .. 0.80
     "crpss": np.round(np.arange(-0.375, 0.3751, 0.05), 3),  # -0.375 .. 0.375
-    "rmse":  np.round(np.arange(0.70, 1.2001, 0.05), 2),    #  0.70 .. 1.20
-    "rps":   np.round(np.arange(1.50, 2.0001, 0.05), 2),    #  1.50 .. 2.00
-    "rpss":  np.round(np.arange(-0.225, 0.2251, 0.03), 3),  # -0.225 .. 0.225
+    "rmse":  np.round(np.arange(0.60, 1.2001, 0.05), 2),    #  0.60 .. 1.20
+    "rps":   np.round(np.arange(.0, .8001, 0.05), 2),    #  0 .. 0.50
+    "rpss":  np.round(np.arange(-0.3, 0.3001, 0.05), 3),  # -0.30 .. 0.30
     "spread_rmse": np.round(np.arange(0.75, 1.2501, 0.05), 2),  #  0.75 .. 1.25
     "bs":    np.round(np.arange(0.40, 1.0001, 0.05), 2),    #  0.40 .. 1.00
     "bss":   np.round(np.arange(-0.30, 0.3001, 0.05), 3),   # -0.30 .. 0.30
@@ -38,7 +38,7 @@ TICKS = {
 # ----------------------------------------------------------------------
 # CONFIG - used by the __main__ entry point
 # ----------------------------------------------------------------------
-INIT_MONTH   = 3
+INIT_MONTH   = 1
 COUNTRY = "Madagascar"
 METHOD_LABEL = "Mod-Hargreaves"
 YEAR_RANGE = [1993, 2025]
@@ -232,8 +232,8 @@ def plot_scores(out, ratio, n_eff, r_crit, y0, y1,
     fig, ax = _new_map_fig(plt)
     r = float(np.nanmean(out["rmse"].values))
     _map(ax, out["rmse"],
-         f"SPEI forecast RMSE - {method_label}\n"
-         f"leads {LEAD_STR}, init {init_label}, {period}",
+         f"SPEI RMSE - {method_label}\n"
+         f"init {init_label}, leads {LEAD_STR}, {period}",
          "YlOrRd", "RMSE (SPEI units)", extend="both", ticks=TICKS["rmse"],
          under_shade=0.5, lighten_under=True)
     fig.tight_layout()
@@ -250,8 +250,8 @@ def plot_scores(out, ratio, n_eff, r_crit, y0, y1,
     sig = (corr > r_crit)
     frac = float(np.nanmean(sig.values))
     _map(ax, corr,
-         f"SPEI forecast correlation - {method_label}\n"
-         f"leads {LEAD_STR}, init {init_label}, {period}",
+         f"SPEI correlation - {method_label}\n"
+         f"init {init_label}, leads {LEAD_STR}, {period}",
          "RdBu_r", "Pearson r", diverging=True, extend="both",
          ticks=TICKS["corr"])
 
@@ -291,8 +291,8 @@ def plot_scores(out, ratio, n_eff, r_crit, y0, y1,
     fig, ax = _new_map_fig(plt)
     rr = float(np.nanmean(ratio.values))
     _map(ax, ratio,
-         f"SPEI forecast spread / RMSE - {method_label}\n"
-         f"leads {LEAD_STR}, init {init_label}, {period}",
+         f"SPEI spread / RMSE - {method_label}\n"
+         f"init {init_label}, leads {LEAD_STR}, {period}",
          "PuOr_r", "spread / RMSE (1 = calibrated)", extend="both",
          ticks=TICKS["spread_rmse"])
     fig.tight_layout()
@@ -548,8 +548,8 @@ def plot_probabilistic(out, n_eff, y0, y1,
         fig, ax = _new_map_fig(plt)
         c = float(np.nanmean(out["crps"].values))
         _map(ax, _masked(out["crps"], mask),
-             f"SPEI forecast CRPS - {method_label}\n"
-             f"leads {LEAD_STR}, init {init_label}, {period}",
+             f"SPEI CRPS - {method_label}\n"
+             f"init {init_label}, leads {LEAD_STR}, {period}",
              "viridis", "CRPS (SPEI units)", extend="both",
              ticks=TICKS["crps"])
         fig.tight_layout()
@@ -566,8 +566,8 @@ def plot_probabilistic(out, n_eff, y0, y1,
         v = out["crpss"].values
         frac = float(np.nanmean(v > 0))
         _map(ax, _masked(out["crpss"], mask),
-             f"SPEI forecast CRPSS - {method_label}\n"
-             f"leads {LEAD_STR}, init {init_label}, {period}",
+             f"SPEI CRPSS - {method_label}\n"
+             f"init {init_label}, leads {LEAD_STR}, {period}",
              "RdBu_r", "CRPSS (-)", diverging=True, extend="both",
              ticks=TICKS["crpss"])
         fig.tight_layout()
@@ -581,9 +581,9 @@ def plot_probabilistic(out, n_eff, y0, y1,
         fig, ax = _new_map_fig(plt)
         r = float(np.nanmean(out["rps"].values))
         _map(ax, _masked(out["rps"], mask),
-             f"SPEI forecast RPS over terciles - {method_label}\n"
-             f"leads {LEAD_STR}, init {init_label}, {period}",
-             "viridis", "RPS (-)", extend="both", ticks=TICKS["rps"])
+             f"SPEI RPS over terciles - {method_label}\n"
+             f"init {init_label}, leads {LEAD_STR}, {period}",
+             "viridis", "RPS (-)", extend="max", ticks=TICKS["rps"])
         fig.tight_layout()
         fig.savefig(path("rps"), dpi=300)
         plt.close(fig)
@@ -595,8 +595,8 @@ def plot_probabilistic(out, n_eff, y0, y1,
         v = out["rpss"].values
         frac = float(np.nanmean(v > 0))
         _map(ax, _masked(out["rpss"], mask),
-             f"SPEI forecast RPSS over terciles - {method_label}\n"
-             f"leads {LEAD_STR}, init {init_label}, {period}",
+             f"SPEI RPSS over terciles - {method_label}\n"
+             f"init {init_label}, leads {LEAD_STR}, {period}",
              "RdBu_r", "RPSS (-)", diverging=True, extend="both",
              ticks=TICKS["rpss"])
         fig.tight_layout()
@@ -612,8 +612,8 @@ def plot_probabilistic(out, n_eff, y0, y1,
         fig, ax = _new_map_fig(plt)
         b = float(np.nanmean(out["bs"].values))
         _map(ax, _masked(out["bs"], mask),
-             f"SPEI forecast Brier score over terciles - {method_label}\n"
-             f"leads {LEAD_STR}, init {init_label}, {period}",
+             f"SPEI BS over terciles - {method_label}\n"
+             f"init {init_label}, leads {LEAD_STR}, {period}",
              "viridis", "BS (-)", extend="both", ticks=TICKS["bs"])
         fig.tight_layout()
         fig.savefig(path("bs"), dpi=300)
@@ -627,8 +627,8 @@ def plot_probabilistic(out, n_eff, y0, y1,
         v = out["bss"].values
         frac = float(np.nanmean(v > 0))
         _map(ax, _masked(out["bss"], mask),
-             f"SPEI forecast Brier sk sc - {method_label}\n"
-             f"leads {LEAD_STR}, init {init_label}, {period}",
+             f"SPEI BSS over terciles - {method_label}\n"
+             f"init {init_label}, leads {LEAD_STR}, {period}",
              "RdBu_r", "BSS (-)", diverging=True, extend="both",
              ticks=TICKS["bss"])
         fig.tight_layout()
@@ -702,8 +702,8 @@ def plot_probabilistic(out, n_eff, y0, y1,
             ax.set_aspect("equal")
             ax.spines[["top", "right"]].set_visible(False)
             ax.figure.colorbar(m, ax=ax, label="probability", shrink=0.8)
-        fig.suptitle(f"Mean forecast tercile probabilities - {method_label}\n"
-                     f"leads {LEAD_STR}, init {init_label}, {period}")
+        fig.suptitle(f"Mean tercile probabilities - {method_label}\n"
+                     f"init {init_label}, leads {LEAD_STR}, {period}")
         fig.tight_layout()
         fig.savefig(path("tercile_probs"), dpi=300)
         plt.close(fig)

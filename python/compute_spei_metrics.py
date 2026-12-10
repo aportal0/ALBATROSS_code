@@ -55,6 +55,7 @@ Output: two gridded NetCDF files (lat, lon), one per family.
 import numpy as np
 import xarray as xr
 from scipy import stats
+import os
 
 
 # ----------------------------------------------------------------------
