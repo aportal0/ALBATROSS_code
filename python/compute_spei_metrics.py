@@ -207,8 +207,9 @@ def rps_categories(probs, obs_cat):
     cdf_f = np.cumsum(probs, axis=0)
 
     cdf_o = np.zeros_like(cdf_f)
+    
     for k in range(K):
-        cdf_o[k] = (obs_cat > k).astype(float)
+        cdf_o[k] = (obs_cat <= k).astype(float)
 
     return ((cdf_f - cdf_o) ** 2).sum(axis=0)
 
