@@ -20,6 +20,10 @@ import os
 
 import numpy as np
 
+# Aliased so this module can be imported without matplotlib, keeping the
+# import block above free of it as before.
+
+
 MONTHS = list(calendar.month_abbr)[1:]
 
 # fixed colourbar boundaries, one list per score
@@ -38,11 +42,11 @@ TICKS = {
 # ----------------------------------------------------------------------
 # CONFIG - used by the __main__ entry point
 # ----------------------------------------------------------------------
-INIT_MONTH   = 1
+INIT_MONTH   = 12
 COUNTRY = "Madagascar"
 METHOD_LABEL = "Mod-Hargreaves"
 YEAR_RANGE = [1993, 2025]
-LEAD_STR = "012"
+LEAD_STR = "123"
 
 _DIR_SCORES = ("/home/alice/Desktop/UniBo/data/C3S_seasonal/ecmwf51/monthly/"
         f"init_{INIT_MONTH:02d}/SPEI/")
@@ -94,6 +98,16 @@ def format_map(ax, title):
     gridlines.right_labels = False
 
 
+def LON_NAME(da):
+    """Longitude coordinate name, matching get_lon_lat_vals."""
+    return "lon" if "lon" in da.coords else "longitude"
+
+
+def LAT_NAME(da):
+    """Latitude coordinate name, matching get_lon_lat_vals."""
+    return "lat" if "lat" in da.coords else "latitude"
+
+
 def get_lon_lat_vals(da):
     """Coordinate names, matching the ET0 / SPEI plotting script."""
     lon_name = "lon" if "lon" in da.coords else "longitude"
@@ -132,6 +146,7 @@ def _map(ax, da, title, cmap, label, vmin=None, vmax=None,
     already dark.
     """
     import cartopy.crs as ccrs
+    import matplotlib.patches as mpatches
     from matplotlib.colors import BoundaryNorm
 
     lon, lat, vals = get_lon_lat_vals(da)
@@ -191,7 +206,7 @@ def _new_map_fig(plt):
 def plot_scores(out, ratio, n_eff, r_crit, y0, y1,
                 fig_dir="figures", fig_stem=None,
                 method_label="Modified Hargreaves", init_month=10,
-                src_fcst="", src_obs=""):
+                src_fcst="", src_obs="", mask_path=None):
     """Write the score maps and summary panels to `fig_dir`.
 
     Parameters
@@ -213,6 +228,7 @@ def plot_scores(out, ratio, n_eff, r_crit, y0, y1,
         "SPEI_Mod-Hargreaves_{score}_lead123_init10_1993-2025_{COUNTRY}".
     """
     import cartopy.crs as ccrs
+    import matplotlib.patches as mpatches
     from matplotlib.lines import Line2D
 
     plt = setup_mpl()
@@ -228,6 +244,14 @@ def plot_scores(out, ratio, n_eff, r_crit, y0, y1,
     period = f"{y0}-{y1} ({n_eff} init years)"
     init_label = MONTHS[init_month - 1]
 
+    # One land mask for the whole figure set. The mask belongs to the
+    # GRID, not to a score, so it is resolved once here and handed to
+    # every panel. Deriving it per field is what let the box and its
+    # ocean cells differ between maps.
+    land = _land_mask(out, mask_path=mask_path)
+    print(f"  evidence-box mask: {int(land.values.sum())} of "
+          f"{int(land.size)} grid points land")
+
     # ---------------- RMSE map -----------------------------------------
     fig, ax = _new_map_fig(plt)
     r = float(np.nanmean(out["rmse"].values))
@@ -236,6 +260,7 @@ def plot_scores(out, ratio, n_eff, r_crit, y0, y1,
          f"init {init_label}, leads {LEAD_STR}, {period}",
          "YlOrRd", "RMSE (SPEI units)", extend="both", ticks=TICKS["rmse"],
          under_shade=0.5, lighten_under=True)
+    annotate_box(ax, out["rmse"], land=land)
     fig.tight_layout()
     fig.savefig(path("rmse"), dpi=300)
     plt.close(fig)
@@ -276,16 +301,24 @@ def plot_scores(out, ratio, n_eff, r_crit, y0, y1,
         print(f"  corr map: outline drawn as {len(xs) // 3} edge "
               f"segments")
 
-    ax.legend(handles=[Line2D([], [], color="green", linewidth=1,
-                              label=f"significant at p<0.05 (r > {r_crit:.2f})")],
-              loc="lower left", fontsize=8, frameon=True, framealpha=0.9,
-              borderpad=0.4)
+# Evidence box on the east coast. zorder 6 keeps it above the green
+    # outline (zorder 5), and the legend is rebuilt afterwards so the box
+    # appears in it alongside the significance key.
+    box_label = annotate_box(ax, corr, land=land)
+    handles, labels = ax.get_legend_handles_labels()
+    handles.append(mpatches.Patch(facecolor="none", edgecolor=BOX_COLOR,
+                                  linewidth=BOX_LW, linestyle=BOX_LS,
+                                  label="evidence box (east coast)"))
+    labels.append("evidence box (east coast)")
+    ax.legend(handles=handles, labels=labels, loc="lower left", fontsize=8,
+              frameon=True, framealpha=0.9, borderpad=0.4)
     fig.tight_layout()
     fig.savefig(path("corr"), dpi=300)
     plt.close(fig)
     print(f"  corr map: {frac:.0%} of grid points significant at p<0.05 "
           f"(r > {r_crit:.2f})"
           + (f", source {src_obs}" if src_obs else ""))
+    print(f"  corr map: east-coast box (cos-weighted) r = {box_label}")
 
     # ---------------- spread / RMSE map --------------------------------
     fig, ax = _new_map_fig(plt)
@@ -295,6 +328,7 @@ def plot_scores(out, ratio, n_eff, r_crit, y0, y1,
          f"init {init_label}, leads {LEAD_STR}, {period}",
          "PuOr_r", "spread / RMSE (1 = calibrated)", extend="both",
          ticks=TICKS["spread_rmse"])
+    annotate_box(ax, ratio, land=land)
     fig.tight_layout()
     fig.savefig(path("spread_rmse"), dpi=300)
     plt.close(fig)
@@ -344,6 +378,260 @@ def plot_scores(out, ratio, n_eff, r_crit, y0, y1,
 # =============================================================================
 # Replot from a saved score file
 # =============================================================================
+
+
+def _land_mask_2d(da, mask_path=None, var="SPEI"):
+    """Boolean land mask on the same grid as `da`, plus its longitude.
+
+    Same definition as _land_mask: a point is land where the forecast
+    SPEI is finite (the file's NaN footprint is the land/sea mask).
+    """
+    import xarray as xr
+
+    lon_name, lat_name = LON_NAME(da), LAT_NAME(da)
+
+    if mask_path:
+        try:
+            ds = xr.open_dataset(mask_path)
+            if var in ds:
+                m = ds[var]
+                if m.ndim > 2:
+                    m = m.isel({d: 0 for d in m.dims
+                                if d not in (lat_name, lon_name)}, drop=True)
+                v = np.asarray(m.values, dtype=float)
+                lon = np.asarray(m[lon_name].values, dtype=float)
+                return xr.DataArray(np.isfinite(v), coords=m.coords,
+                                    dims=m.dims), lon
+            print(f"  ! {var} not found in {mask_path}")
+        except Exception as e:                            # noqa: BLE001
+            print(f"  ! could not read the mask from {mask_path}: {e}")
+
+    v = np.asarray(da.values, dtype=float)
+    lon = np.asarray(da[lon_name].values, dtype=float)
+    return (xr.DataArray(np.isfinite(v), coords=da.coords, dims=da.dims),
+            lon)
+
+
+# =============================================================================
+# Evidence box on the east coast, and its cosine-weighted means
+# =============================================================================
+# The box runs LAT_MIN..LAT_MAX (an inclusive 1 degree band, offset half a
+# cell so the edges land on cell boundaries) and starts AT THE COASTLINE,
+# extending LON_WIDTH degrees east. The coast is the land/sea boundary as
+# this file already defines it: the NaN footprint of the forecast SPEI.
+LAT_LO, LAT_HI = -18.5, -17.5      # band edges, as a closed interval
+LON_WIDTH = 1.0                    # how far east of the coast the box runs
+COAST_LON_FALLBACK = 49.0          # used only if the mask is unusable
+
+# Same grammar as the green significant-corr outline in plot_scores.
+BOX_COLOR = "magenta"
+BOX_LW = 0.7
+BOX_LS = "--"
+
+# Scores to annotate with a box + label. Any name not present in a given
+# dataset is skipped, so this can list deterministic and probabilistic
+# variables together.
+BOX_SCORES = ["corr", "rmse", "spread_rmse_ratio",
+              "crps", "crpss", "rps", "rpss", "bs", "bss"]
+
+
+def _cell_edges(lon, lat, lo, hi):
+    """Cell-edge coordinates spanning the closed interval [lo, hi].
+
+    A cell whose centre is c spans c +/- half a cell, so the edges of the
+    band are lo - dl/2 and hi + dl/2. Taking the coordinate VALUES that
+    lie inside the band would clip the box half a cell short at each end.
+    """
+    lon = np.asarray(lon, dtype=float)
+    lat = np.asarray(lat, dtype=float)
+    dl = float(np.median(np.diff(lon))) if lon.size > 1 else 0.1
+    da = float(np.median(np.diff(lat))) if lat.size > 1 else 0.1
+    dl, da = abs(dl), abs(da)
+    return (lo - dl / 2.0, hi + dl / 2.0,   # x0, x1
+            lo - da / 2.0, hi + da / 2.0)   # y0, y1 (lat)
+
+
+def box_bounds(da, mask_path=None):
+    """(x0, x1, y0, y1) for the box drawn on the field `da`.
+
+    x0 is the coastline: the first longitude at which the land mask is
+    True. The mask is taken from the forecast file when `mask_path` is
+    given, else from the NaN footprint of `da` itself.
+    """
+    lon = np.asarray(da[LON_NAME(da)].values, dtype=float)
+    dl = float(np.median(np.diff(lon))) if lon.size > 1 else 0.1
+    dl = abs(dl)
+    x0f, x1f, y0, y1 = _cell_edges(lon,
+                                   da[LAT_NAME(da)].values, LAT_LO, LAT_HI)
+
+    coords = {}
+    for name, vals in zip(da.dims, da.shape):
+        if name not in (LON_NAME(da), LAT_NAME(da)):
+            coords[name] = 0
+    flat = da.isel(coords, drop=True) if coords else da
+    land, _lon = _land_mask_2d(flat, mask_path=mask_path)
+
+    row = land.sel(lat=slice(min(y0, y1), max(y0, y1)))
+    ocean = np.isfinite(row.values).any(axis=0)
+    if not ocean.any():
+        x0 = COAST_LON_FALLBACK
+    else:
+        x0 = float(lon[np.argmax(ocean)])
+        # the coast cell is the first ocean cell; its western edge is the
+        # coastline itself, not its centre
+        x0 = x0 - dl / 2.0
+    return x0, x0 + LON_WIDTH, y0, y1
+
+
+def cosine_weighted_mean(da, x0, x1, y0, y1):
+    """cos(lat)-weighted mean of `da` inside the box, NaN cells dropped.
+
+    cos(latitude) is the correct cell-area weight on a regular lat/lon
+    grid. Weights are renormalised over the cells that survive.
+
+    Averaging happens on the cells that HAVE a value, not on the box's
+    nominal area. In this grid the finite cells are land and the NaN
+    cells are ocean, so a box sitting over the sea contains almost no
+    values at all - and if the band is clipped to the coast it can
+    contain none, which is what NaN here means. The mean is therefore
+    reported over whatever the box actually holds.
+    """
+    lat_name, lon_name = LAT_NAME(da), LON_NAME(da)
+    lat_v = np.asarray(da[lat_name].values, dtype=float)
+    lon_v = np.asarray(da[lon_name].values, dtype=float)
+
+    # Normalise the band and find the enclosing index range, so an
+    # ascending or descending axis both work.
+    ylo, yhi = min(y0, y1), max(y0, y1)
+    lat_idx = np.where((lat_v >= ylo) & (lat_v <= yhi))[0]
+    lon_idx = np.where((lon_v >= min(x0, x1)) & (lon_v <= max(x0, x1)))[0]
+    if lat_idx.size == 0 or lon_idx.size == 0:
+        print(f"  ! empty box index range: "
+              f"{lat_idx.size} lat x {lon_idx.size} lon cells")
+        return np.nan
+
+    # Take the mean over the full grid then restrict, so this works
+    # whatever the extra dimensions are (and for a squeezed 2-D field).
+    arr = np.asarray(da.values, dtype=float)
+    while arr.ndim > 2:
+        arr = arr[..., 0, :, :] if arr.shape[-1] == lon_v.size else arr[0]
+    sub = arr[np.ix_(lat_idx, lon_idx)]
+
+    w = np.cos(np.deg2rad(lat_v[lat_idx]))
+    w2d = np.broadcast_to(w[:, None], sub.shape)
+
+    good = np.isfinite(sub)
+    print(f"  box cells: {sub.size}, finite {int(good.sum())}")
+    if not good.any():
+        return np.nan
+    return float((sub[good] * w2d[good]).sum() / w2d[good].sum())
+
+
+def draw_box(ax, mask, lon, lat, zorder=6):
+    """Outline the evidence region, restricted to the finite grid points.
+
+    `mask` is True only where the field carries a value (the not-NaN
+    points), so the outline traces the boundary of those cells and stops
+    at the land/sea edge instead of crossing open water. Sides are drawn
+    along exact cell edges by region_edges, so corners stay square and
+    the line never runs diagonally across a cell.
+    """
+    import cartopy.crs as ccrs
+
+    if not np.asarray(mask).any():
+        print("  ! evidence region holds no finite points; box not drawn")
+        return
+    xs, ys = region_edges(np.asarray(mask, dtype=bool), lon, lat)
+    ax.plot(xs, ys, color=BOX_COLOR, linewidth=BOX_LW, linestyle=BOX_LS,
+            solid_capstyle="butt", solid_joinstyle="miter",
+            transform=ccrs.PlateCarree(), zorder=zorder)
+
+
+def region_mask(da, x0, x1, y0, y1, land=None):
+    """Which cells of the evidence region are LAND, plus lon/lat.
+
+    The region is the band y0..y1 and x0..x1. Membership comes from the
+    land mask (`land`, True on land), not from testing `da` for NaN: the
+    NaN footprint of a score field is a property of that field, whereas
+    the land mask is the grid's own ocean/land definition and is the same
+    for every panel. Cells the mask calls ocean are excluded even if the
+    field happens to hold a value there.
+    """
+    lon = np.asarray(da[LON_NAME(da)].values, dtype=float)
+    lat = np.asarray(da[LAT_NAME(da)].values, dtype=float)
+
+    if land is None:
+        land = _land_mask_2d(da)[0]
+    m = np.asarray(getattr(land, "values", land), dtype=bool).squeeze()
+
+    ylo, yhi = min(y0, y1), max(y0, y1)
+    xlo, xhi = min(x0, x1), max(x0, x1)
+    if m.shape == (lat.size, lon.size):
+        in_box = ((lat[:, None] >= ylo) & (lat[:, None] <= yhi) &
+                  (lon[None, :] >= xlo) & (lon[None, :] <= xhi))
+        return m & in_box, lon, lat
+
+    # mask on a different grid: restrict to the region it does cover
+    print(f"  ! land mask shape {m.shape} does not match "
+          f"({lat.size}, {lon.size}); falling back to NaN test")
+    vals = np.asarray(da.values, dtype=float)
+    while vals.ndim > 2:
+        vals = vals[0]
+    vals = vals.squeeze()
+    in_box = ((lat[:, None] >= ylo) & (lat[:, None] <= yhi) &
+              (lon[None, :] >= xlo) & (lon[None, :] <= xhi))
+    return np.isfinite(vals) & in_box, lon, lat
+
+
+def annotate_box(ax, da, mask_path=None, label=None, land=None):
+    """Outline the evidence region plus its cosine-weighted mean.
+
+    `land` is the land mask for the grid (True on land), so the outline
+    follows the mask's ocean/land boundary rather than each field's own
+    NaN footprint. It is passed in by the caller, which already holds the
+    mask; when absent it is derived from `da`.
+    """
+    x0, x1, y0, y1 = box_bounds(da, mask_path=mask_path)
+    if land is None:
+        land = _land_mask_2d(da, mask_path=mask_path)[0]
+    msk, lon, lat = region_mask(da, x0, x1, y0, y1, land=land)
+    draw_box(ax, msk, lon, lat)
+
+    if label is None:
+        m = cosine_weighted_mean(da, x0, x1, y0, y1)
+        label = "nan" if not np.isfinite(m) else f"{m:.2f}"
+
+    # Diagnostic: without this a mis-sliced band or a bad mask fails
+    # silently - the figure simply comes out with no box on it.
+    print(f"  box on '{getattr(da, 'name', '?')}': x {x0:.2f}..{x1:.2f}, "
+          f"y {y0:.2f}..{y1:.2f}, {int(np.asarray(msk).sum())} land "
+          f"cells, mean {label}")
+    ax.text(x1 + dl_label_offset(da), 0.5 * (y0 + y1), label,
+            color=BOX_COLOR, fontsize=8, fontweight="bold",
+            ha="left", va="center", zorder=7)
+    return label
+
+
+def dl_label_offset(da, frac=0.15):
+    """A label offset of `frac` cells, in degrees of longitude."""
+    lon = np.asarray(da[LON_NAME(da)].values, dtype=float)
+    if lon.size < 2:
+        return frac
+    return frac * abs(float(np.median(np.diff(lon))))
+
+
+def add_box_to_legend(ax, y0=0.02):
+    """Add the box to an existing legend's handles."""
+    import matplotlib.patches as mpatches
+
+    handles, labels = ax.get_legend_handles_labels()
+    handles.append(mpatches.Patch(facecolor="none", edgecolor=BOX_COLOR,
+                                  linewidth=BOX_LW, linestyle=BOX_LS,
+                                  label="evidence box (east coast)"))
+    labels.append("evidence box (east coast)")
+    ax.legend(handles=handles, labels=labels, loc="lower left", fontsize=8,
+              frameon=True, framealpha=0.9, borderpad=0.4)
+
 def region_edges(mask, lon, lat):
     """Segments tracing the boundary of a boolean mask, along cell edges.
 
@@ -512,7 +800,7 @@ def _masked(da, mask):
 def plot_probabilistic(out, n_eff, y0, y1,
                        fig_dir="figures", fig_stem=None,
                        method_label="Modified Hargreaves", init_month=10,
-                       src_fcst="", src_obs=""):
+                       src_fcst="", src_obs="", mask_path=None):
     """Score maps and summary panels for the probabilistic metrics.
 
     out : xarray.Dataset with crps, crpss, rps, rpss, bs, bss,
@@ -540,6 +828,7 @@ def plot_probabilistic(out, n_eff, y0, y1,
     n_all = int(mask.size)
     print(f"  land mask: {n_land} of {n_all} grid points "
           f"({n_land / max(n_all, 1):.1%})")
+    # The same mask drives the evidence boxes on every panel.
 
     # ---------------- CRPS map ------------------------------------------
     # proper score, so lower is better; like RMSE it has no natural upper
@@ -552,6 +841,8 @@ def plot_probabilistic(out, n_eff, y0, y1,
              f"init {init_label}, leads {LEAD_STR}, {period}",
              "viridis", "CRPS (SPEI units)", extend="both",
              ticks=TICKS["crps"])
+        fig.tight_layout()
+        annotate_box(ax, out["crps"], land=mask)
         fig.tight_layout()
         fig.savefig(path("crps"), dpi=300)
         plt.close(fig)
@@ -571,6 +862,8 @@ def plot_probabilistic(out, n_eff, y0, y1,
              "RdBu_r", "CRPSS (-)", diverging=True, extend="both",
              ticks=TICKS["crpss"])
         fig.tight_layout()
+        annotate_box(ax, out["crpss"], land=mask)
+        fig.tight_layout()
         fig.savefig(path("crpss"), dpi=300)
         plt.close(fig)
         print(f"  crpss map: skill > 0 at {frac:.0%} of grid points"
@@ -584,6 +877,8 @@ def plot_probabilistic(out, n_eff, y0, y1,
              f"SPEI RPS over terciles - {method_label}\n"
              f"init {init_label}, leads {LEAD_STR}, {period}",
              "viridis", "RPS (-)", extend="max", ticks=TICKS["rps"])
+        fig.tight_layout()
+        annotate_box(ax, out["rps"], land=mask)
         fig.tight_layout()
         fig.savefig(path("rps"), dpi=300)
         plt.close(fig)
@@ -599,6 +894,8 @@ def plot_probabilistic(out, n_eff, y0, y1,
              f"init {init_label}, leads {LEAD_STR}, {period}",
              "RdBu_r", "RPSS (-)", diverging=True, extend="both",
              ticks=TICKS["rpss"])
+        fig.tight_layout()
+        annotate_box(ax, out["rpss"], land=mask)
         fig.tight_layout()
         fig.savefig(path("rpss"), dpi=300)
         plt.close(fig)
@@ -616,6 +913,8 @@ def plot_probabilistic(out, n_eff, y0, y1,
              f"init {init_label}, leads {LEAD_STR}, {period}",
              "viridis", "BS (-)", extend="both", ticks=TICKS["bs"])
         fig.tight_layout()
+        annotate_box(ax, out["bs"], land=mask)
+        fig.tight_layout()
         fig.savefig(path("bs"), dpi=300)
         plt.close(fig)
         print(f"  bs map: domain mean {b:.3f}")
@@ -631,6 +930,8 @@ def plot_probabilistic(out, n_eff, y0, y1,
              f"init {init_label}, leads {LEAD_STR}, {period}",
              "RdBu_r", "BSS (-)", diverging=True, extend="both",
              ticks=TICKS["bss"])
+        fig.tight_layout()
+        annotate_box(ax, out["bss"], land=mask)
         fig.tight_layout()
         fig.savefig(path("bss"), dpi=300)
         plt.close(fig)
@@ -712,7 +1013,8 @@ def plot_probabilistic(out, n_eff, y0, y1,
 
 
 def plot_from_file(nc_path, fig_dir="figures", fig_stem=None,
-                   method_label="Modified Hargreaves", init_month=10):
+                   method_label="Modified Hargreaves", init_month=10,
+                   mask_path=None):
     """Redraw the figures from a score NetCDF written by the metrics script."""
     import xarray as xr
 
@@ -741,11 +1043,15 @@ def plot_from_file(nc_path, fig_dir="figures", fig_stem=None,
 
     ratio = out["spread_rmse_ratio"]
 
+    # The mask the probabilistic figures use is the correct one, so the
+    # deterministic panels are given the same source explicitly rather
+    # than falling back to a score field's own NaN footprint.
     plot_scores(out, ratio, n_eff, r_crit, y0, y1,
                 fig_dir=fig_dir, fig_stem=fig_stem,
                 method_label=method_label, init_month=init_month,
                 src_fcst=out.attrs.get("forecast", ""),
-                src_obs=out.attrs.get("observation", ""))
+                src_obs=out.attrs.get("observation", ""),
+                mask_path=mask_path if mask_path else NC_FILE_MASK)
 
 
 if __name__ == "__main__":
@@ -753,7 +1059,8 @@ if __name__ == "__main__":
                    fig_dir=FIG_DIR,
                    fig_stem=FIG_STEM,
                    method_label=METHOD_LABEL,
-                   init_month=INIT_MONTH)
+                   init_month=INIT_MONTH,
+                   mask_path=NC_FILE_MASK)
 
     plot_probabilistic_from_file(NC_FILE_PROB,
                                  fig_dir=FIG_DIR,
