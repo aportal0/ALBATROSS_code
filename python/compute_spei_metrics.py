@@ -42,10 +42,8 @@ Terciles: SPEI is standardised, so the below / normal / above-normal
 categories are the fixed breakpoints -0.4307 and +0.4307 (the 1/3 and 2/3
 quantiles of a standard normal), NOT quantiles estimated from the sample.
 
-Reference: the pooled hindcast ensemble (all members, all init years), which
-is the standard climatological benchmark and keeps the comparison inside one
-standardisation. Against the observed climatology the skill scores would not
-be interpretable if the two fields were fitted on different samples.
+Reference: the pooled hindcast ensemble leaving out the evaluated year
+(all members, all init years - year).
 
 Plots live in a separate file, plot_spei_metrics.py.
 
@@ -63,11 +61,11 @@ import os
 # ----------------------------------------------------------------------
 COUNTRY = "Madagascar"
 METHOD = "Mod-Hargreaves"
-INIT_MONTH = int(os.environ.get("INIT_MONTH", 1))
+INIT_MONTH = int(os.environ.get("INIT_MONTH", 12))
 INIT_YEAR    = 1993        # first init year in the file
 INIT_END_YEAR = 2025       # last init year in the file
 LEADS        = (0, 1, 2)   # zero-based lead positions -> Nov, Dec, Jan
-LEAD_OFFSET  = 0           # lead n = init + n months  -> lead 1 = November
+LEAD_OFFSET  = 1           # lead n = init + n months  -> lead 1 = November
 LEAD_STR = "".join(str(L + LEAD_OFFSET) for L in LEADS)
 
 DIR_FCST = f"/ec/res4/scratch/ecme4047/C3S_seasonal/ecmwf51/monthly/init_{INIT_MONTH:02d}/SPEI/"
@@ -191,6 +189,26 @@ def crps_ensemble(ens, y):
         tot += np.abs(ens - ens[i:i + 1, ...]).sum(axis=0)
     term2 = 0.5 * tot / (n * n)
 
+    return term1 - term2
+
+
+def crps_fair(ens, y):
+    """Fair CRPS of an ensemble, insensitive to ensemble size.
+
+        CRPS_fair = E|X - y| - sum_{i,j} |x_i - x_j| / (2 M (M - 1))
+
+    Uses the sorted-member identity for the spread term, so the cost
+    is O(M log M) rather than O(M^2): needed for a 750-member reference.
+
+    ens : (member, lat, lon)   y : (lat, lon)
+    """
+    ens = np.asarray(ens, dtype=float)
+    m = ens.shape[0]
+    term1 = np.abs(ens - y).mean(axis=0)
+
+    xs = np.sort(ens, axis=0)                          # NaN sorts last
+    w = (2.0 * np.arange(1, m + 1) - m - 1).reshape(-1, 1, 1)
+    term2 = (w * xs).sum(axis=0) / (m * (m - 1))       # = sum|xi-xj| / (2M(M-1))
     return term1 - term2
 
 
@@ -320,36 +338,43 @@ def probabilistic_scores(f, o):
     ov = np.asarray(o.transpose("time", "lat", "lon").values)
     # fv : (time, member, lat, lon)   ov : (time, lat, lon)
 
-    # ---- CRPS of the forecast ------------------------------------------
-    crps_fc = crps_ensemble(np.moveaxis(fv, 1, 0), ov)   # (time, lat, lon)
+    T, M, Y, X = fv.shape
+    lo, hi = TERCILE_EDGES
 
-    # ---- CRPS of the reference: the pooled ensemble --------------------
-    pooled = fv.reshape(-1, fv.shape[2], fv.shape[3])    # (T*M, lat, lon)
-    y_flat = np.repeat(ov, fv.shape[1], axis=0)          # (T*M, lat, lon)
-    crps_ref = crps_ensemble(pooled, y_flat)
+    # ---- CRPS of the forecast (fair, 25 members) ------------------------
+    crps_fc = np.stack([crps_fair(fv[t], ov[t]) for t in range(T)])
 
-    # np.nanmean on an all-NaN slice (a masked grid point) warns once per
-    # point and returns NaN; use the quiet helper instead.
+    # ---- leave-one-year-out reference -----------------------------------
+    # For year t the reference is the forecast climatology built from the
+    # same members in every OTHER year, so year t is never part of its
+    # own reference. Used by CRPSS, RPSS and BSS alike.
+    crps_ref = np.full((T, Y, X), np.nan)
+    ref_probs = np.full((3, T, Y, X), np.nan)
+    for t in range(T):
+        keep = np.arange(T) != t
+        ref_t = fv[keep].reshape(-1, Y, X)            # ((T-1)*M, lat, lon)
+        crps_ref[t] = crps_fair(ref_t, ov[t])
+        valid = np.isfinite(ref_t)
+        n_ok = valid.sum(axis=0)
+        with np.errstate(invalid="ignore", divide="ignore"):
+            p_lo = (ref_t < lo).sum(axis=0) / n_ok
+            p_hi = (ref_t > hi).sum(axis=0) / n_ok
+        ref_probs[0, t] = p_lo
+        ref_probs[1, t] = 1.0 - p_lo - p_hi
+        ref_probs[2, t] = p_hi
+
     crpss = 1.0 - _colmean(crps_fc) / _colmean(crps_ref)
 
     # ---- tercile RPS ----------------------------------------------------
     probs = tercile_probs(f)                             # (3, T, lat, lon)
     cat = tercile_index(o)                               # (T, lat, lon)
+    cat[~np.isfinite(ov)] = np.nan       # missing obs is not "below normal"
     rps_fc = rps_categories(probs, cat)
-
-    lo, hi = TERCILE_EDGES
-    ref_probs = np.stack([
-        (pooled < lo).mean(axis=0) * np.ones_like(cat),
-        ((pooled >= lo) & (pooled <= hi)).mean(axis=0) * np.ones_like(cat),
-        (pooled > hi).mean(axis=0) * np.ones_like(cat),
-    ], axis=0)
     rps_ref = rps_categories(ref_probs, cat)
 
     rpss = 1.0 - np.nanmean(rps_fc, axis=0) / np.nanmean(rps_ref, axis=0)
 
     # ---- tercile Brier score --------------------------------------------
-    # Same probabilities and same reference as RPS, but scored without
-    # regard to category order, so it can be compared directly with RPS.
     bs_fc = brier_categories(probs, cat)
     bs_ref = brier_categories(ref_probs, cat)
 
