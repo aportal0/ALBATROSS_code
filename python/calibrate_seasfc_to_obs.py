@@ -69,7 +69,7 @@ except ImportError:  # pragma: no cover
 # run_one_variable(), so the body below is your original code unchanged.
 #
 # SET THIS. Any subset of _CFG, in the order you want them run.
-RUN_VARIABLES = ["pr"] #, "tmax", "tmin"]
+RUN_VARIABLES = ["pr", "tmax", "tmin"]
 
 
 # ======================================================================

@@ -10,7 +10,7 @@ import functions_spei as fSPEI
 # -----------------------------
 model = "ecmwf51"
 INIT_MONTH = int(os.environ.get("INIT_MONTH", 1))
-list_var = ["t2m-max", "t2m-min", "tp"]
+list_var = ["mx2t24", "mn2t24", "tp"]
 
 dir_scratch = fSPEI.get_scratch_path()
 dir_era5  = dir_scratch + "ERA5-Land/t2m/daily/"
