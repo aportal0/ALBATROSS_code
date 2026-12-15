@@ -136,7 +136,14 @@ def deterministic_scores(f, o, dim="time"):
     f : (number, time, lat, lon)
     o : (time, lat, lon)
     """
+    o = (o.drop_vars(("step", "surface", "valid_time"), errors="ignore")
+        .reset_coords(drop=True)
+        .reindex(time=f.time, lat=f.lat, lon=f.lon, method="nearest"))
+    f = f.reset_coords(drop=True)
     fm = f.mean("number")
+    print("fm:", dict(fm.sizes), "o:", dict(o.sizes))
+    print("fm coords:", {k: v.dims for k, v in fm.coords.items()})
+    print("o  coords:", {k: v.dims for k, v in o.coords.items()})
     err = fm - o                       # ensemble-mean error, per case
 
     # ---- correlation: Pearson and Spearman, NaN-safe ------------------
