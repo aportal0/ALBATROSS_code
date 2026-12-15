@@ -77,7 +77,8 @@ DIR_OBS = "/ec/res4/scratch/ecme4047/ERA5-Land/SPEI/monthly/"
 # Aggregated field verifies against the last month of the window (January
 # for an Oct init), which is init month + 3.
 VERIFY_MONTH_OFFSET = LEAD_OFFSET + LEADS[-1]
-if INIT_MONTH+VERIFY_MONTH_OFFSET>12:
+FIRST_MONTH_OFFSET = LEAD_OFFSET + LEADS[0]
+if INIT_MONTH+VERIFY_MONTH_OFFSET>12 or INIT_MONTH+FIRST_MONTH_OFFSET<1:
     PATH_OBS  = DIR_OBS + f"SPEI_{METHOD}_{len(LEADS)}m_1993-2026_{COUNTRY}.nc"
 else:
     PATH_OBS  = DIR_OBS + f"SPEI_{METHOD}_{len(LEADS)}m_1993-2025_{COUNTRY}.nc"

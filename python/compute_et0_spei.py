@@ -7,6 +7,11 @@ Two sources of SPEI, both built from the same ET0 machinery:
   * FORECAST -- the calibrated C3S seasonal forecasts (ecmwf51), as merged by
     monthly_mean.py, for a chosen init month and lead window.
 
+A lead window that starts at a negative lead is a SEASON window: it runs
+through a year end, the months before the init month come from the
+observations, and the forecast months are read from the shifted
+{y0+1}-{y1+1} file family (see functions_spei._shift_years).
+
 Edit the constants below, then run:
 
     python et0_spei_merged.py
@@ -38,7 +43,7 @@ METHOD = "Mod-Hargreaves"
 # YEARS is an inclusive (start, end) pair, used for the observation branch.
 COUNTRY = "Madagascar"
 YEARS = (1993, 2026)
-SCALES = [3]    #[1,3,6,12]
+SCALES = [1,3,6,12]
 
 FORCE_REGRID = False     # True to ignore cached regridding weights
 FORCE_RECOMPUTE = False  # True to ignore saved precip and et0 files
@@ -56,6 +61,10 @@ FORECAST_YEARS = (1993, 2025)
 # Lead windows to compute, as tuples of lead months. (1,) is the lead-1 SPEI;
 # (1, 2, 3) is the lead-1-to-3 SPEI. The forecast balance is built once and
 # shared by every window.
+#
+# A window with a negative lead is a season window: it is filled with
+# observations before the init month and read from the shifted file family.
+# E.g. init 01 with (-1, 0, 1) -> Dec 1993 (obs), Jan 1994, Feb 1994.
 FORECAST_WINDOWS = [(-1, 0, 1)]
 
 
@@ -71,20 +80,10 @@ def main() -> int:
     methods = (["Hargreaves", "Mod-Hargreaves"] if METHOD == "both"
                else [METHOD])
 
-    keys = ("t2m", "mswep", "et0", "precip", "spei")
-    if RUN_OBS:
-        for key in keys:
-            os.makedirs(paths[key], exist_ok=True)
-
-def main() -> int:
-    paths = fSPEI.resolve_paths(COUNTRY)
-    y0, y1 = YEARS
-
-    methods = (["Hargreaves", "Mod-Hargreaves"] if METHOD == "both"
-               else [METHOD])
-
     # ---------------------------------------------------------- observations
     if RUN_OBS:
+        for key in ("t2m", "mswep", "et0", "precip", "spei"):
+            os.makedirs(paths[key], exist_ok=True)
         et0_names = {
             m: os.path.join(paths["et0"],
                             f"ET0_{m}_monthly_{y0}-{y1}_{COUNTRY}.nc")
