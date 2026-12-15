@@ -38,7 +38,7 @@ METHOD = "Mod-Hargreaves"
 # YEARS is an inclusive (start, end) pair, used for the observation branch.
 COUNTRY = "Madagascar"
 YEARS = (1993, 2026)
-SCALES = [1,3,6,12]
+SCALES = [3]    #[1,3,6,12]
 
 FORCE_REGRID = False     # True to ignore cached regridding weights
 FORCE_RECOMPUTE = False  # True to ignore saved precip and et0 files
@@ -56,7 +56,7 @@ FORECAST_YEARS = (1993, 2025)
 # Lead windows to compute, as tuples of lead months. (1,) is the lead-1 SPEI;
 # (1, 2, 3) is the lead-1-to-3 SPEI. The forecast balance is built once and
 # shared by every window.
-FORECAST_WINDOWS = [(0, 1, 2)]
+FORECAST_WINDOWS = [(-1, 0, 1)]
 
 
 # --------------------------------------------------------------------------

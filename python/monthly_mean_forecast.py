@@ -19,7 +19,7 @@ import xarray as xr
 # ---------------------------------------------------------------- parameters
 INIT_MONTH = int(os.environ.get("INIT_MONTH", 1))  
 country    = "Madagascar"
-year_range = [1993, 2025]
+year_range = [1994, 2026]
 variables  = ["mn2t24", "mx2t24", "tp"]
 N_OBS_DAYS = 10                    # days missing at the start of the forecast
 # ---------------------------------------------------------------------------

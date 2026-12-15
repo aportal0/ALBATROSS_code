@@ -24,7 +24,7 @@ method_cons  = "conservative"
 weights_patch = os.path.join(dir_model, f"weights_{model}_to_era5land_{method_patch}_{country.lower()}.nc")
 weights_cons  = os.path.join(dir_model, f"weights_{model}_to_era5land_{method_cons}_{country.lower()}.nc")
 
-years = range(1993, 2025 + 1)
+years = range(2026, 2026 + 1)
 UNITS_MAP   = {"tp": "m", "mx2t24": "K", "mn2t24": "K"}
 
 

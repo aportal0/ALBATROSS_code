@@ -802,10 +802,75 @@ def _target_year(init_month, lead, init_year):
     return int(init_year) + (init_month - 1 + int(lead)) // 12
 
 
+def load_obs_monthly(paths, country, kind, years_needed, template):
+    """Observed monthly series (time, lat, lon) on the forecast grid.
+
+    tmin/tmax: ERA5-Land monthly files in paths['t2m'], monthly mean, degC.
+    precip:    the cached multi-year MSWEP file in paths['precip']
+               (precip_monthly_<y0>-<y1>_<country>.nc, mm/month), written by
+               the observation branch.
+    Months not covered by the obs files come back as NaN.
+    """
+    box = boxes_african_countries(country)
+
+    if kind in ("tmin", "tmax"):
+        tag = "minimum" if kind == "tmin" else "maximum"
+        parts = []
+        for y in sorted(set(years_needed)):
+            f = f"{paths['t2m']}t2m_{tag}_monthly_{y}.nc"
+            if not os.path.exists(f):
+                print(f"[obs] WARNING missing {f}; year {y} -> NaN", flush=True)
+                continue
+            with xr.open_dataset(f) as ds:
+                da = standardize_latlon(subset_box(standardize_dims(ds), box)["t2m"])
+                da = to_celsius(da, da).resample(time="1MS").mean().load()
+            parts.append(da)
+        if not parts:
+            raise FileNotFoundError(f"no obs {kind} files for years {years_needed}")
+        obs = xr.concat(parts, dim="time")
+    elif kind == "precip":
+        files = sorted(glob.glob(
+            os.path.join(paths["precip"], f"precip_monthly_*_{country}.nc")))
+        if not files:
+            raise FileNotFoundError(
+                f"no cached obs precip in {paths['precip']}; run with "
+                f"RUN_OBS=True once to create precip_monthly_<y0>-<y1>_{country}.nc")
+        with xr.open_dataarray(files[-1]) as da:
+            obs = standardize_latlon(standardize_dims(da.to_dataset())
+                                     [da.name]).load()
+        obs["time"] = obs["time"].dt.floor("D") - pd.to_timedelta(
+            obs["time"].dt.day - 1, unit="D")          # month start
+    else:
+        raise ValueError(kind)
+
+    # same 0.1° grid: nearest-point cut, then adopt the forecast coords exactly
+    obs = obs.sel(lat=template["lat"].values, lon=template["lon"].values,
+                  method="nearest", tolerance=1e-3)
+    return obs.assign_coords(lat=template["lat"].values,
+                             lon=template["lon"].values)
+
+
+def _obs_leads(obs, leads, lead_month, init_month, fc):
+    """Observed values for negative leads, shaped like the forecast:
+    (lead, number, init_year, lat, lon), broadcast over members."""
+    out = []
+    for l in leads:
+        dates = pd.to_datetime([
+            f"{_target_year(init_month, l, y)}-{lead_month[l]:02d}-01"
+            for y in fc["init_year"].values])
+        v = obs.reindex(time=dates)                     # NaN where not covered
+        v = (v.rename(time="init_year")
+              .assign_coords(init_year=fc["init_year"].values))
+        out.append(v.expand_dims(lead=[l]))
+    obs_l = xr.concat(out, dim="lead")
+    obs_l = obs_l.expand_dims(number=fc["number"].values)
+    return obs_l.transpose("lead", "number", "init_year", "lat", "lon")
+
+
 def forecast_balance_monthly(root, country, init_month, method,
                              years=(1993, 2025), leads=None,
                              drop_first_month=False, lsm=None,
-                             verbose=True):
+                             verbose=True, paths=None):
     """Forecast water balance P - ET0, per member, from monthly forecasts.
 
     Returns (lead, number, init_year, lat, lon) in mm/month. The leads are
@@ -825,19 +890,47 @@ def forecast_balance_monthly(root, country, init_month, method,
 
     if leads is None:
         leads = file_leads
+    leads = sorted(int(l) for l in leads)
     if drop_first_month:
         leads = [l for l in leads if l != min(file_leads)]
         if verbose:
             print(f"[fcst] dropped lead {min(file_leads)}; kept {leads}")
-    missing = [l for l in leads if l not in file_leads]
+
+    obs_leads = [l for l in leads if l < 0]
+    fc_leads = [l for l in leads if l >= 0]
+    missing = [l for l in fc_leads if l not in file_leads]
     if missing:
         raise ValueError(f"leads {missing} not in file; available {file_leads}")
 
-    tp, mx, mn = (da.sel(lead=leads) for da in (tp, mx, mn))
+    tp, mx, mn = (da.sel(lead=fc_leads) for da in (tp, mx, mn))
 
     # C3S temperatures are Kelvin.
     mx = to_celsius(mx, mx)
     mn = to_celsius(mn, mn)
+
+    lead_month = resolve_target_months(init_month, leads)
+
+    if obs_leads:
+        if paths is None:
+            raise ValueError("negative leads need `paths` for the obs files")
+        yrs = [_target_year(init_month, l, y)
+               for l in obs_leads for y in tp["init_year"].values]
+        snap = lambda d: d.assign_coords(lat=np.round(d["lat"].values, 3),
+                                         lon=np.round(d["lon"].values, 3))
+        tp, mx, mn = snap(tp), snap(mx), snap(mn)
+        filled = []
+        for kind, fc in (("precip", tp), ("tmax", mx), ("tmin", mn)):
+            obs = load_obs_monthly(paths, country, kind, yrs, fc)
+            ob = _obs_leads(obs, obs_leads, lead_month, init_month, fc)
+            ob.attrs = fc.attrs
+            filled.append(xr.concat([ob, fc], dim="lead",
+                                    join="exact").sortby("lead"))
+        tp, mx, mn = filled
+        if verbose:
+            n_nan = int(tp.sel(lead=obs_leads).isel(number=0)
+                          .isnull().all(("lat", "lon")).sum())
+            print(f"[fcst] leads {obs_leads} filled from obs "
+                  f"({n_nan} lead-year slices with no obs data)", flush=True)
 
     lead_month = resolve_target_months(init_month, leads)
     if verbose:
@@ -1010,7 +1103,9 @@ def compute_spei_forecast(balance, scale=None, lead_index=None,
             f"drop_first_month leaves fewer leads than the nominal scale"
         )
 
-    accum = balance.sel(lead=lead_index).sum("lead")
+    # a window is valid only if every lead in it is valid: one missing month
+    # (e.g. Dec 1992 for init 01/1993, lead -1) makes the whole window NaN
+    accum = balance.sel(lead=lead_index).sum("lead", skipna=False)
 
     if "number" not in accum.dims:
         raise ValueError(
@@ -1165,9 +1260,17 @@ def run_forecast_spei(paths, country, init_month, method,
     out_dir = paths["forecast_root"] + f"init_{init_month:02d}/SPEI/"
     os.makedirs(out_dir, exist_ok=True)
 
+    neg = sorted({int(l) for w in windows for l in w if int(l) < 0})
+    leads = None
+    if neg:
+        with xr.open_dataset(forecast_monthly_file(
+                paths["forecast_root"], "precip", init_month,
+                country, years)) as ds:
+            leads = neg + [int(l) for l in ds["lead"].values]
+
     balance = forecast_balance_monthly(
         paths["forecast_root"], country, init_month, method,
-        years=years, lsm=lsm, verbose=verbose)
+        years=years, leads=leads, lsm=lsm, verbose=verbose, paths=paths)
 
     # The full monthly balance, written once for the init month rather than
     # once per window.
