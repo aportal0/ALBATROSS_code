@@ -61,7 +61,7 @@ import os
 # ----------------------------------------------------------------------
 COUNTRY = "Madagascar"
 METHOD = "Mod-Hargreaves"
-INIT_MONTH = int(os.environ.get("INIT_MONTH", 1))
+INIT_MONTH = int(os.environ.get("INIT_MONTH", 2))
 INIT_YEAR    = 1993        # first init year in the file
 INIT_END_YEAR = 2025       # last init year in the file
 LEADS        = (0, 1, 2)   # zero-based lead positions -> Nov, Dec, Jan
@@ -141,9 +141,6 @@ def deterministic_scores(f, o, dim="time"):
         .reindex(time=f.time, lat=f.lat, lon=f.lon, method="nearest"))
     f = f.reset_coords(drop=True)
     fm = f.mean("number")
-    print("fm:", dict(fm.sizes), "o:", dict(o.sizes))
-    print("fm coords:", {k: v.dims for k, v in fm.coords.items()})
-    print("o  coords:", {k: v.dims for k, v in o.coords.items()})
     err = fm - o                       # ensemble-mean error, per case
 
     # ---- correlation: Pearson and Spearman, NaN-safe ------------------

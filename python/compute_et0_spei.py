@@ -51,7 +51,7 @@ FORCE_RECOMPUTE = False  # True to ignore saved precip and et0 files
 
 # --- forecast branch -------------------------------------------------------
 # The init month whose seasonal run is used, 1..12.
-INIT_MONTH = int(os.environ.get("INIT_MONTH", 1))
+INIT_MONTH = int(os.environ.get("INIT_MONTH", 2))
 
 # The hindcast span in the monthly forecast FILENAMES. This is the file
 # naming span, not the analysis span -- monthly_mean.py writes whatever

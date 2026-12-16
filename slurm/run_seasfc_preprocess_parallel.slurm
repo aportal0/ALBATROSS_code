@@ -43,6 +43,6 @@ module reset
 module load conda
 conda activate xesmf_env
 # python ${dir_code}monthly_mean_forecast.py
-# python ${dir_code}compute_et0_spei.py
+python ${dir_code}compute_et0_spei.py
 python ${dir_code}compute_spei_metrics.py
 

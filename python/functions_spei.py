@@ -811,20 +811,22 @@ def _shift_years(years, shifted):
     y0, y1 = years
     return (y0 + 1, y1 + 1) if shifted else (y0, y1)
 
+def _crosses_year(init_month, leads):
+    """True when a lead's target month falls in the year BEFORE the init.
+
+    Init 01 with lead -1 -> December of the previous year -> True.
+    Init 03 with lead -1 -> February of the same year      -> False.
+    """
+    return any(init_month - 1 + int(l) < 0 for l in (leads or []))
+
 
 def _lead_year(init_month, lead, init_year, leads=None):
-    """Calendar year of a lead, counted from the first lead of the window.
-
-    The year advances each time the window's calendar passes December. A
-    negative lead is one calendar year earlier than the run it precedes, so
-    with the shifted run labelled 1994 and init 01, leads (-1, 0, 1) give
-    Dec 1993 (obs), Jan 1994, Feb 1994.
+    """Calendar year of a lead's target month, for the run labelled
+    `init_year`. With the shifted family and init 01, leads (-1, 0, 1)
+    give Dec 1993, Jan 1994, Feb 1994; with init 03 they give Feb, Mar,
+    Apr of the same year.
     """
-    lead = int(lead)
-    first = min(int(l) for l in leads) if leads else 0
-    months_from_first = (init_month - 1 + lead) - (init_month - 1 + first)
-    year = int(init_year) + months_from_first // 12
-    return year - 1 if lead < 0 else year
+    return int(init_year) + (init_month - 1 + int(lead)) // 12
 
 
 def load_obs_monthly(paths, country, kind, years_needed, template):
@@ -910,9 +912,9 @@ def forecast_balance_monthly(root, country, init_month, method,
     year and is used as read. Init 01 with leads (-1, 0, 1) and the shifted
     run labelled 1994 reads Dec 1993 (obs), Jan 1994, Feb 1994.
     """
-    want_neg = bool(leads) and any(int(l) < 0 for l in leads)
-    span = _shift_years(years, want_neg)
-    if verbose and want_neg:
+    want_shift = _crosses_year(init_month, leads)
+    span = _shift_years(years, want_shift)
+    if verbose and want_shift:
         print(f"[fcst] season window: forecast files {span[0]}-{span[1]}",
               flush=True)
 
@@ -1303,10 +1305,10 @@ def run_forecast_spei(paths, country, init_month, method,
     neg = sorted({int(l) for w in windows for l in w if int(l) < 0})
     leads = None
     if neg:
-        # negative leads -> season window -> the shifted {y0+1}-{y1+1} family
+        shift = _crosses_year(init_month, neg)
         with xr.open_dataset(forecast_monthly_file(
                 paths["forecast_root"], "precip", init_month,
-                country, _shift_years(years, True))) as ds:
+                country, _shift_years(years, shift))) as ds:
             leads = neg + [int(l) for l in ds["lead"].values]
 
     balance = forecast_balance_monthly(

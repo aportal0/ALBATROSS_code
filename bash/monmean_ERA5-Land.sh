@@ -9,7 +9,7 @@ mkdir -p "$outdir"
 
 stats="minimum"
 
-for year in $(seq 2021 2021); do
+for year in $(seq 1992 1992); do
 
     echo "Processing $year"
 
