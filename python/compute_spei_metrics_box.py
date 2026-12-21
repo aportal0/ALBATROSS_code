@@ -61,11 +61,11 @@ import os
 # ----------------------------------------------------------------------
 COUNTRY = "Madagascar"
 METHOD = "Mod-Hargreaves"
-INIT_MONTH = int(os.environ.get("INIT_MONTH", 2))
+INIT_MONTH = int(os.environ.get("INIT_MONTH", 1))
 INIT_YEAR    = 1993        # first init year in the file
 INIT_END_YEAR = 2025       # last init year in the file
 LEADS        = (0, 1, 2)   # zero-based lead positions -> Nov, Dec, Jan
-LEAD_OFFSET  = -1           # lead n = init + n months  -> lead 1 = November
+LEAD_OFFSET  = 0           # lead n = init + n months  -> lead 1 = November
 LEAD_STR = "".join(str(L + LEAD_OFFSET) for L in LEADS)
 
 DIR_FCST = f"/ec/res4/scratch/ecme4047/C3S_seasonal/ecmwf51/monthly/init_{INIT_MONTH:02d}/SPEI/"
@@ -449,6 +449,12 @@ def to_scalar(da):
         v = v[0] if v.size else np.nan
     return float(v)
 
+
+def _spatial_dims(da):
+    """The spatial dims to average over: both on a map, none for a box."""
+    return [d for d in ("lat", "lon") if d in da.dims]
+
+
 def build_output_det(sc, usable, n_eff, r_crit, ratio):
     """Assemble the score file with CF-style metadata.
 
@@ -623,18 +629,6 @@ def box_mean_series(da, spec, ref=None, weights=None, verbose=False):
         "weights": "cos(latitude)",
     }
     return out, meta
-        verification_month=f"init + {LEAD_OFFSET+LEADS[-1]} months (January)",
-        scoring_period=f"{usable[0]}-{usable[-1]} ({n_eff} init years)",
-        ensemble_members=str(int(ps.sizes.get("number", 25))),
-        tercile_edges=f"{TERCILE_EDGES[0]:.4f}, {TERCILE_EDGES[1]:.4f}",
-        reference_note=("Skill scores use the pooled hindcast ensemble as "
-                        "reference, which keeps the comparison inside one "
-                        "standardisation"),
-        conventions="CF-1.8",
-    )
-    return out
-
-
 
 
 # ----------------------------------------------------------------------
@@ -646,10 +640,8 @@ def prepare_inputs():
     Both families need exactly the same alignment, so it is done once
     here rather than repeated in each scoring path.
     """
-    obs = xr.open_dataset(PATH_OBS)["SPEI"]
     obs = as_grid(xr.open_dataset(PATH_OBS)["SPEI"])
-    fcst = xr.open_dataset(PATH_FCST)["SPEI"]
-    fcst = as_grid(xr.open_dataset(PATH_FCST)["SPEI"])   # however your forecast is opened
+    fcst = as_grid(xr.open_dataset(PATH_FCST)["SPEI"])
 
     print("obs  sizes :", dict(obs.sizes))
     print("fcst sizes :", dict(fcst.sizes))
@@ -705,10 +697,11 @@ def report_deterministic(sc, ratio, n_eff, r_crit):
     """Print the deterministic summary tables."""
     keys = ["eme", "rmse", "mae", "corr", "rho", "spread"]
     print("\n=== Domain-mean deterministic scores ===")
-    summary = sc[keys].mean(["lat", "lon"]).to_pandas()
-    summary["spread/rmse"] = float(ratio.mean(["lat", "lon"]))
+    dims = _spatial_dims(sc)
+    summary = (sc[keys].mean(dims) if dims else sc[keys]).to_pandas()
+    summary["spread/rmse"] = float(ratio.mean(dims) if dims else ratio)
     summary["rmse/1.0 (no-skill ref)"] = float(
-        sc["rmse"].mean(["lat", "lon"]))
+        sc["rmse"].mean(dims) if dims else ratio)
     print(summary.round(3).to_string())
 
     print(f"\n=== Spatial distribution (n_points = {sc['corr'].size}) ===")
@@ -726,18 +719,29 @@ def report_deterministic(sc, ratio, n_eff, r_crit):
     print(f"\nn_cases = {n_eff}; critical r at p=0.05 (two-sided) = {r_crit:.3f}")
     print(f"fraction of points with corr > r_crit : {frac_sig:.3f}")
 
-    rmse_mean = float(sc["rmse"].mean(["lat", "lon"]))
+    rmse_mean = float(sc["rmse"].mean(dims) if dims else ratio)
     print(f"\nmean RMSE = {rmse_mean:.3f} -> "
           f"{'better' if rmse_mean < 1 else 'worse'} than the no-skill "
           f"reference of 1.0 for a standardised index")
 
-
 def report_probabilistic(ps):
     """Print the probabilistic summary table."""
-    pkeys = ["crps", "crpss", "rps", "rpss", "bs", "bss",
-             "rank_hist_flatness"]
+    pkeys = [k for k in ("crps", "crpss", "rps", "rpss", "bs", "bss",
+                         "rank_hist_flatness") if k in ps.data_vars]
+    dims = _spatial_dims(ps)
+
     print("\n=== Domain-mean probabilistic scores ===")
-    print(ps[pkeys].mean(["lat", "lon"]).to_pandas().round(3).to_string())
+    summary = ps[pkeys].mean(dims) if dims else ps[pkeys]
+    print(summary.to_pandas().round(3).to_string())
+
+    if not dims:
+        # one point: a per-cell fraction would be 0 or 1, so report the
+        # verdict for that point instead
+        print("\nskill > 0 at the box point:")
+        for k in ("crpss", "rpss", "bss"):
+            if k in ps:
+                print(f"  {k:<5} : {'yes' if float(ps[k]) > 0 else 'no'}")
+        return
 
     print("\nskill > 0 at this fraction of grid points:")
     for k in ("crpss", "rpss", "bss"):
@@ -756,13 +760,15 @@ def main():
         tcrit = stats.t.ppf(0.975, n_eff - 2)
         r_crit = tcrit / np.sqrt(tcrit ** 2 + n_eff - 2)
 
-        report_deterministic(sc, ratio, n_eff, r_crit)
-    
         if DOMAIN == "box":
+            # collapse BEFORE anything is summarised, so the report and the
+            # file describe the same numbers
             sc = xr.Dataset({n: xr.DataArray(to_scalar(sc[n]))
-                            for n in sc.data_vars})
+                             for n in sc.data_vars})
+            ratio = xr.DataArray(to_scalar(ratio))
 
         out_det = build_output_det(sc, usable, n_eff, r_crit, ratio)
+        report_deterministic(out_det, ratio, n_eff, r_crit)
 
         if WRITE_NC:
             out_det.to_netcdf(PATH_OUT_DET)
@@ -782,13 +788,16 @@ def main():
     if RUN_PROBABILISTIC:
         ps = probabilistic_scores(f, o)
 
-        report_probabilistic(ps)
-    
         if DOMAIN == "box":
-            ps = {k: to_scalar(v) if hasattr(v, "values") else v
-                  for k, v in ps.items()}
+            # keep it a Dataset: the builder calls ps.sizes and ps[name].
+            # rank_hist_flatness needs a distribution across cells, so it
+            # is dropped rather than reported as a single meaningless value.
+            ps = xr.Dataset({n: xr.DataArray(to_scalar(ps[n]))
+                             for n in ps.data_vars
+                             if n != "rank_hist_flatness"})
 
         out_prob = build_output_prob(ps, usable, len(usable))
+        report_probabilistic(out_prob)
 
         if WRITE_NC:
             out_prob.to_netcdf(PATH_OUT_PROB)
