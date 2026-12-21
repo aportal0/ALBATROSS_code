@@ -1086,7 +1086,7 @@ def _write_box_spei(balance, out_dir, method, years, scales, country,
     meta["lat"] = np.asarray(balance[lon_lat_names(balance)[1]].values)
     meta["lon"] = np.asarray(balance[lon_lat_names(balance)[0]].values)
     box_balance_name = box_stem_with(
-        box["name"], f"balance_{method}_monthly_{y0}-{y1}_{country}")
+        box["name"], f"water-balance_{method}_monthly_{y0}-{y1}_{country}")
     balance_box.to_netcdf(os.path.join(out_dir, box_balance_name))
     written["balance_box"] = box_balance_name
     if verbose:
@@ -1100,9 +1100,33 @@ def _write_box_spei(balance, out_dir, method, years, scales, country,
 
     rows = []
     for scale in scales:
-        spei_box, par_ds = compute_spei(
-            balance_box, scale=scale,
-            cal_start=cal_start, cal_end=cal_end, n_workers=1)
+        # The box is ONE series: fit it with _spei_1d directly.
+        #
+        # compute_spei cannot be used here. It ends with
+        # `accum.stack(point=(lat_dim, lon_dim))`, which needs a spatial
+        # grid to stack; the reduced box balance has only `time`, so it
+        # raised KeyError: 'lat'. _spei_1d is the routine compute_spei
+        # calls per grid point, and it takes exactly this series shape.
+        accum = balance_box.rolling({"time": scale},
+                                    min_periods=scale).sum()
+        months = accum["time"].dt.month.values
+        cal_mask = ((accum["time"] >= np.datetime64(cal_start)) &
+                    (accum["time"] <= np.datetime64(cal_end))).values
+        box_vals = np.asarray(accum.values, dtype=float)
+
+        box_out, params = _spei_1d(box_vals, months, cal_mask)
+        # params is (12, 3): beta, loc, scale per calendar month
+
+        spei_box = xr.DataArray(
+            box_out, coords={"time": accum["time"]}, dims=["time"],
+            name="SPEI")
+        spei_box.attrs["units"] = "-"
+        spei_box.attrs["scale_months"] = scale
+        spei_box.attrs["calibration_start"] = cal_start
+        spei_box.attrs["calibration_end"] = cal_end
+        spei_box.attrs["box_name"] = box["name"]
+        spei_box.attrs["fit"] = "log-logistic PWM, per calendar month"
+
         box_stem = f"{method}_{scale}m_{y0}-{y1}_{country}"
         name = box_stem_with(box["name"], f"SPEI_{box_stem}")
         spei_box.to_netcdf(os.path.join(out_dir, name))
@@ -1117,11 +1141,11 @@ def _write_box_spei(balance, out_dir, method, years, scales, country,
         # month; there is no lat/lon, since the box is ONE series.
         box_par = xr.Dataset(
             {
-                "beta":  (("month",), par_ds["beta"].values.ravel()),
-                "loc":   (("month",), par_ds["loc"].values.ravel()),
-                "scale": (("month",), par_ds["scale"].values.ravel()),
+                "beta":  (("month",), np.asarray(params[:, 0], dtype=float)),
+                "loc":   (("month",), np.asarray(params[:, 1], dtype=float)),
+                "scale": (("month",), np.asarray(params[:, 2], dtype=float)),
             },
-            coords={"month": np.asarray(par_ds["month"].values, dtype=int)},
+            coords={"month": np.arange(1, 13, dtype=int)},
         )
         box_par["n_cells"] = xr.DataArray(meta["n_cells"])
         box_par["lon_min"] = xr.DataArray(meta["lon_min"])
@@ -1150,9 +1174,9 @@ def _write_box_spei(balance, out_dir, method, years, scales, country,
             rows.append({
                 "domain": "box", "method": method, "scale": scale,
                 "month": mi + 1,
-                "beta": float(par_ds["beta"].isel(month=mi).values.ravel()[0]),
-                "loc": float(par_ds["loc"].isel(month=mi).values.ravel()[0]),
-                "scale_par": float(par_ds["scale"].isel(month=mi).values.ravel()[0]),
+                "beta": float(params[mi, 0]),
+                "loc": float(params[mi, 1]),
+                "scale_par": float(params[mi, 2]),
                 "n_cells": meta["n_cells"],
                 "lon_min": meta["lon_min"], "lon_max": meta["lon_max"],
             })

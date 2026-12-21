@@ -31,8 +31,8 @@ import functions_spei_box as fSPEI
 # --------------------------------------------------------------------------
 
 # --- which branches to run -------------------------------------------------
-RUN_OBS = False           # observations: ERA5-Land + MSWEP -> SPEI
-RUN_FORECAST = True     # calibrated seasonal forecasts -> forecast SPEI
+RUN_OBS = True           # observations: ERA5-Land + MSWEP -> SPEI
+RUN_FORECAST = False     # calibrated seasonal forecasts -> forecast SPEI
 
 # "Hargreaves", "Mod-Hargreaves", or "both" (runs the SPEI chain twice).
 METHOD = "Mod-Hargreaves"
@@ -76,7 +76,7 @@ BOXES = [
 # YEARS is an inclusive (start, end) pair, used for the observation branch.
 COUNTRY = "Madagascar"
 YEARS = (1993, 2026)
-SCALES = [1,3,6,12]
+SCALES = [3]
 
 FORCE_REGRID = False     # True to ignore cached regridding weights
 FORCE_RECOMPUTE = False  # True to ignore saved precip and et0 files
@@ -141,7 +141,9 @@ def main() -> int:
     # ---------------------------------------------------------- observations
     if RUN_OBS:
         for key in ("t2m", "mswep", "et0", "precip", "spei"):
-            os.makedirs(paths[key], exist_ok=True)
+            value = paths[key]
+            for d in (value if isinstance(value, (list, tuple)) else [value]):
+                os.makedirs(d, exist_ok=True)
         et0_names = {
             m: os.path.join(paths["et0"],
                             f"ET0_{m}_monthly_{y0}-{y1}_{COUNTRY}.nc")

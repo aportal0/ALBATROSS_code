@@ -31,8 +31,8 @@ import functions_spei as fSPEI
 # --------------------------------------------------------------------------
 
 # --- which branches to run -------------------------------------------------
-RUN_OBS = False           # observations: ERA5-Land + MSWEP -> SPEI
-RUN_FORECAST = True     # calibrated seasonal forecasts -> forecast SPEI
+RUN_OBS = True           # observations: ERA5-Land + MSWEP -> SPEI
+RUN_FORECAST = False     # calibrated seasonal forecasts -> forecast SPEI
 
 # "Hargreaves", "Mod-Hargreaves", or "both" (runs the SPEI chain twice).
 METHOD = "Mod-Hargreaves"
