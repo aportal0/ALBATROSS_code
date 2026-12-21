@@ -1856,6 +1856,53 @@ def write_spei_forecast(balance, out_dir, method, init_month, country, years,
     return spei_name
 
 
+def lead_group_years(init_month, leads, years):
+    """The init_year list a lead group should be labelled with.
+
+    Per lead group, not per init month. The shift applies only when a lead
+    reaches into the year BEFORE the init month's own year -- that is,
+    only when the observation-filled part of the window sits in an earlier
+    year than lead 0. The test is the same one `_crosses_year` uses:
+
+        interchangeable: (init_month - 1 + lead) < 0
+
+    The init year itself is unchanged whenever the leads stay in the init
+    year or later, so for init 12 every group keeps the plain span:
+
+        init 12, (-1, 0, 1) -> Nov, Dec, Jan -> no shift -> 1993-2025
+        init 12, (0, 1, 2)  -> Dec, Jan, Feb -> no shift -> 1993-2025
+        init 12, (1, 2, 3)  -> Jan, Feb, Mar -> no shift -> 1993-2025
+        init  1, (-1, 0, 1) -> Dec, Jan, Feb -> shift    -> 1994-2026
+
+    Returns a numpy array of ints, one per init year in `years`.
+    """
+    y0, y1 = years
+    shifted = any(int(init_month) - 1 + int(l) < 0 for l in leads)
+    return (np.arange(y0 + 1, y1 + 2) if shifted
+            else np.arange(y0, y1 + 1))
+
+
+def relabel_lead_group(da, init_month, leads, years, verbose=True):
+    """Recompute `init_year` for one lead group and write it back.
+
+    The rows are unchanged and in the same order; only the coordinate is
+    rebuilt, so each lead group carries the years its own window covers.
+    """
+    want = lead_group_years(init_month, leads, years)
+    n_have = int(da.sizes["init_year"])
+    if n_have != want.size:
+        raise ValueError(
+            f"leads {list(leads)}: init_year has {n_have} values but the "
+            f"recomputed list has {want.size}; refusing to relabel"
+        )
+    have = (int(da["init_year"].values[0]), int(da["init_year"].values[-1]))
+    out = da.assign_coords(init_year=want)
+    if verbose:
+        print(f"[fcst] leads {list(leads)}: init_year "
+              f"{have[0]}-{have[1]} -> {want[0]}-{want[-1]}", flush=True)
+    return out
+
+
 def write_forecast_balance(balance, out_dir, method, init_month, country,
                            years=(1993, 2025), verbose=True):
     """Write the full monthly forecast water balance for one init month.
@@ -1921,16 +1968,24 @@ def run_forecast_spei(paths, country, init_month, method,
             years=years, verbose=verbose)
 
     for window in windows:
+        # Recompute the init_year list for THIS lead group. The balance
+        # carries one axis taken from whichever file family was read, and
+        # that family is chosen from the negative leads of all windows at
+        # once -- so a group that does not cross the year boundary would
+        # otherwise inherit the wrong years.
+        win_balance = relabel_lead_group(balance, init_month, list(window),
+                                         years, verbose=verbose)
+
         if run_map:
             written[window] = write_spei_forecast(
-                balance, out_dir, method, init_month, country,
+                win_balance, out_dir, method, init_month, country,
                 years=years, lead_index=list(window), verbose=verbose)
 
-        # Every box uses the same balance, reduced to its land mean, so the
-        # box and map results stay directly comparable.
+        # Every box uses the same group balance, reduced to its land mean,
+        # so the box and map results stay directly comparable.
         for box in boxes:
             written[("box", box["name"], window)] = box_spei_forecast(
-                balance, out_dir, method, init_month, country,
+                win_balance, out_dir, method, init_month, country,
                 years=years, lead_index=list(window),
                 csv_path=csv_path, verbose=verbose, box_spec=box)
     return written
