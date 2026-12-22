@@ -61,11 +61,11 @@ import os
 # ----------------------------------------------------------------------
 COUNTRY = "Madagascar"
 METHOD = "Mod-Hargreaves"
-INIT_MONTH = int(os.environ.get("INIT_MONTH", 2))
+INIT_MONTH = int(os.environ.get("INIT_MONTH", 11))
 INIT_YEAR    = 1993        # first init year in the file
 INIT_END_YEAR = 2025       # last init year in the file
 LEADS        = (0, 1, 2)   # zero-based lead positions -> Nov, Dec, Jan
-LEAD_OFFSET  = -1           # lead n = init + n months  -> lead 1 = November
+LEAD_OFFSET  = 0           # lead n = init + n months  -> lead 1 = November
 LEAD_STR = "".join(str(L + LEAD_OFFSET) for L in LEADS)
 
 DIR_FCST = f"/ec/res4/scratch/ecme4047/C3S_seasonal/ecmwf51/monthly/init_{INIT_MONTH:02d}/SPEI/"
@@ -416,12 +416,21 @@ def probabilistic_scores(f, o):
     crpss = 1.0 - _colmean(crps_fc) / _colmean(crps_ref)
 
     # ---- tercile RPS ----------------------------------------------------
-    # Built from f and o directly, NOT from the fv/ov copies above: those
-    # were padded to a trailing (1, 1) for the CRPS calls, so ov no longer
-    # has the shape `cat` is indexed with.
+    # Every array below carries the SAME trailing shape: ref_probs is
+    # (3, T, Y, X) because it was built from the padded fv, so the
+    # observation categories must be padded to (T, Y, X) to match. On a map
+    # Y, X come from the grid; for the box series they are the (1, 1) the
+    # CRPS calls above were given.
     probs = tercile_probs(f)                  # (3, T[, lat, lon])
+    if not spatial:
+        probs = np.asarray(probs)[..., None, None]
+
     cat = tercile_index(o)                    # (T[, lat, lon])
-    cat[~np.isfinite(np.asarray(o.values))] = np.nan   # missing obs is not "below normal"
+    obs_v = np.asarray(o.transpose("time", *spatial).values)
+    cat = np.where(np.isfinite(obs_v), cat, np.nan)   # missing obs is not
+    if not spatial:                                   # "below normal"
+        cat = cat[..., None, None]
+
     rps_fc = rps_categories(probs, cat)
     rps_ref = rps_categories(ref_probs, cat)
 
@@ -438,22 +447,30 @@ def probabilistic_scores(f, o):
         coords = {"lat": f.lat.values, "lon": f.lon.values}
         d2 = ("lat", "lon")
 
+    def field(a):
+        """Wrap a score as a DataArray of the right shape.
+
+        On a map the score is (Y, X) and takes the lat/lon coords. For the
+        box series the arrays above were padded to (1, 1) so the CRPS calls
+        and the pooled reference would keep a spatial axis -- squeeze that
+        away here, so the box scores are true scalars with no dims.
+        """
+        a = np.asarray(a, dtype=float)
+        if not spatial:
+            a = a.squeeze()
+        return xr.DataArray(a, coords=coords, dims=d2)
+
     return xr.Dataset({
-        "crps":  xr.DataArray(_colmean(crps_fc), coords=coords, dims=d2),
-        "crpss": xr.DataArray(crpss, coords=coords, dims=d2),
-        "rps":   xr.DataArray(np.nanmean(rps_fc, axis=0),
-                              coords=coords, dims=d2),
-        "rpss":  xr.DataArray(rpss, coords=coords, dims=d2),
-        "bs":    xr.DataArray(_colmean(bs_fc), coords=coords, dims=d2),
-        "bss":   xr.DataArray(bss, coords=coords, dims=d2),
-        "rank_hist_flatness": xr.DataArray(rank_flatness(fv, ov),
-                                           coords=coords, dims=d2),
-        "p_below":  xr.DataArray(np.nanmean(probs[0], axis=0),
-                                 coords=coords, dims=d2),
-        "p_normal": xr.DataArray(np.nanmean(probs[1], axis=0),
-                                 coords=coords, dims=d2),
-        "p_above":  xr.DataArray(np.nanmean(probs[2], axis=0),
-                                 coords=coords, dims=d2),
+        "crps": field(_colmean(crps_fc)),
+        "crpss": field(crpss),
+        "rps": field(np.nanmean(rps_fc, axis=0)),
+        "rpss": field(rpss),
+        "bs": field(_colmean(bs_fc)),
+        "bss": field(bss),
+        "rank_hist_flatness": field(rank_flatness(fv, ov)),
+        "p_below": field(np.nanmean(probs[0], axis=0)),
+        "p_normal": field(np.nanmean(probs[1], axis=0)),
+        "p_above": field(np.nanmean(probs[2], axis=0)),
     })
 
 
