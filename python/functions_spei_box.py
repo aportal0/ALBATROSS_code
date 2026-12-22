@@ -1770,7 +1770,7 @@ def box_spei_forecast(balance, out_dir, method, init_month, country, years,
         print(f"[box-fcst] saved {name}", flush=True)
 
     series.to_netcdf(os.path.join(
-        out_dir, box_stem_with(box["name"], f"balance_{stem}")))
+        out_dir, box_stem_with(box["name"], f"water-balance_{stem}")))
 
     save_box_definition(
         {**meta, "mask": box_mask_and_coords(balance, box, verbose=False)[0],
@@ -1904,17 +1904,24 @@ def relabel_lead_group(da, init_month, leads, years, verbose=True):
 
 
 def write_forecast_balance(balance, out_dir, method, init_month, country,
-                           years=(1993, 2025), verbose=True):
+                           years=(1993, 2025), verbose=True, leads_tag=None):
     """Write the full monthly forecast water balance for one init month.
 
     Dims (lead, number, init_year, lat, lon), mm/month -- the whole lead
     series in one file, as the monthly input forecasts are stored, rather
-    than a per-window slice. Written once per init month and method.
+    than a per-window slice.
+
+    ONE file per init month, covering every lead that any window uses, so
+    the windows do not each write their own balance. `leads_tag` overrides
+    the `lead{a}-{b}` part of the name when the caller has already merged
+    lead sets; otherwise it is taken from the file.
     """
     os.makedirs(out_dir, exist_ok=True)
     y0, y1 = years
-    lv = [int(l) for l in balance["lead"].values]
-    name = (f"water-balance_{method}_monthly_lead{lv[0]}-{lv[-1]}"
+    if leads_tag is None:
+        lv = [int(l) for l in balance["lead"].values]
+        leads_tag = f"{lv[0]}-{lv[-1]}"
+    name = (f"water-balance_{method}_monthly_lead{leads_tag}"
             f"_init{init_month:02d}_{y0}-{y1}_{country}.nc")
     balance.to_netcdf(os.path.join(out_dir, name))
     if verbose:
@@ -1944,49 +1951,104 @@ def run_forecast_spei(paths, country, init_month, method,
     out_dir = paths["forecast_root"] + f"init_{init_month:02d}/SPEI/"
     os.makedirs(out_dir, exist_ok=True)
 
-    neg = sorted({int(l) for w in windows for l in w if int(l) < 0})
-    leads = None
-    if neg:
-        shift = _crosses_year(init_month, neg)
+    boxes = _resolve_box_specs(box_specs)
+    written = {}
+
+    # EVERY WINDOW READS ITS OWN INIT YEARS.
+    #
+    # Each group is built from its own leads, so the file family, the
+    # `init_year` list and the month the window verifies against all come
+    # from that group alone. A group whose negative lead reaches into the
+    # previous year reads the shifted {y0+1}-{y1+1} family; a group that
+    # stays inside the init year reads the plain one. The two then carry
+    # different year lists, which is the point.
+    #
+    # The cost is that the monthly balance is built once per distinct
+    # (shift, lead set) rather than once for the init month. Groups that
+    # share a shift are the common case and could be cached, but the
+    # monthly file reads are the cheap part next to the ET0.
+    # Build each window's balance, but only ONCE per distinct
+    # (shift, lead set). Two windows asking for the same leads from the
+    # same family get the same balance back rather than re-reading the
+    # monthly files and redoing the ET0.
+    # A box run writes NO map values. `run_map` is False for DOMAIN="box",
+    # so the whole-grid SPEI and its balance are not produced; the box
+    # branch below is the only writer.
+    #
+    # ONE BALANCE PER WINDOW, not one merged file: `init_year` differs
+    # between windows -- a group that reaches into the previous year
+    # carries the shifted years, one that does not carries the plain ones
+    # -- and a single axis cannot hold both. Each window's balance is
+    # saved beside its own SPEI, named with that window's leads and years,
+    # so the file and its axis always agree.
+    #
+    # The cache key is (shift, LEADS) without the family, so two windows
+    # asking for the same leads reuse one computation even when they
+    # differ in nothing else.
+    built = {}
+
+    def balance_for(key, leads_w, shift):
+        """The monthly balance for one window, computed once per key.
+
+        `key` is (shift, leads-asked-for). Windows that share a key share
+        the balance, so the monthly file reads and the ET0 happen once
+        rather than once per window. The stored balance is the whole
+        monthly series for every lead in the file, not a per-window slice,
+        so it can serve any window on the same family.
+        """
+        if key in built:
+            if verbose:
+                print(f"[fcst] leads {leads_w}: reusing the monthly balance "
+                      f"already built for {key[1]}", flush=True)
+            return built[key]
         with xr.open_dataset(forecast_monthly_file(
                 paths["forecast_root"], "precip", init_month,
                 country, _shift_years(years, shift))) as ds:
-            leads = neg + [int(l) for l in ds["lead"].values]
-
-    balance = forecast_balance_monthly(
-        paths["forecast_root"], country, init_month, method,
-        years=years, leads=leads, lsm=lsm, verbose=verbose, paths=paths)
-
-    boxes = _resolve_box_specs(box_specs)
-
-    # The full monthly balance, written once for the init month rather than
-    # once per window.
-    written = {}
-    if run_map:
-        written["balance"] = write_forecast_balance(
-            balance, out_dir, method, init_month, country,
-            years=years, verbose=verbose)
+            file_leads = [int(l) for l in ds["lead"].values]
+        neg = [l for l in leads_w if l < 0]
+        leads = neg + file_leads if neg else None
+        bal = forecast_balance_monthly(
+            paths["forecast_root"], country, init_month, method,
+            years=years, leads=leads, lsm=lsm, verbose=verbose, paths=paths)
+        built[key] = bal
+        return bal
 
     for window in windows:
-        # Recompute the init_year list for THIS lead group. The balance
-        # carries one axis taken from whichever file family was read, and
-        # that family is chosen from the negative leads of all windows at
-        # once -- so a group that does not cross the year boundary would
-        # otherwise inherit the wrong years.
-        win_balance = relabel_lead_group(balance, init_month, list(window),
-                                         years, verbose=verbose)
+        leads_w = sorted(int(l) for l in window)
+        shift = _crosses_year(init_month, leads_w)
+        win_years = _shift_years(years, shift)
+
+        # Keyed on the shift and the leads this window asks for, so a
+        # repeat of either reuses the monthly balance built before.
+        key = (shift, tuple(leads_w))
+        balance = balance_for(key, leads_w, shift)
+
+        if verbose:
+            print(f"[fcst] leads {leads_w}: "
+                  f"{'shifted' if shift else 'plain'} family "
+                  f"{win_years[0]}-{win_years[1]}, "
+                  f"init_year {int(balance['init_year'].values[0])}-"
+                  f"{int(balance['init_year'].values[-1])}", flush=True)
+
+        # This window's own balance, written with THIS window's years.
+        # Written for every window whatever the domain: it is the monthly
+        # water balance the SPEI was built from, not a map value, so a box
+        # run wants it too. Named with that window's leads and years, so
+        # the file and its `init_year` axis always agree.
+        written[("balance", window)] = write_forecast_balance(
+            balance, out_dir, method, init_month, country,
+            years=win_years, verbose=verbose)
 
         if run_map:
             written[window] = write_spei_forecast(
-                win_balance, out_dir, method, init_month, country,
-                years=years, lead_index=list(window), verbose=verbose)
+                balance, out_dir, method, init_month, country,
+                years=win_years, lead_index=leads_w, verbose=verbose)
 
-        # Every box uses the same group balance, reduced to its land mean,
-        # so the box and map results stay directly comparable.
         for box in boxes:
             written[("box", box["name"], window)] = box_spei_forecast(
-                win_balance, out_dir, method, init_month, country,
-                years=years, lead_index=list(window),
+                balance, out_dir, method, init_month, country,
+                years=win_years, lead_index=leads_w,
                 csv_path=csv_path, verbose=verbose, box_spec=box)
+
     return written
 

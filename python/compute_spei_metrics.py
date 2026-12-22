@@ -69,9 +69,6 @@ LEAD_OFFSET  = -1           # lead n = init + n months  -> lead 1 = November
 LEAD_STR = "".join(str(L + LEAD_OFFSET) for L in LEADS)
 
 DIR_FCST = f"/ec/res4/scratch/ecme4047/C3S_seasonal/ecmwf51/monthly/init_{INIT_MONTH:02d}/SPEI/"
-PATH_FCST = DIR_FCST +\
-        (f"SPEI_{METHOD}_lead{LEAD_STR}_init{INIT_MONTH:02d}_1993-2025_{COUNTRY}_"
-         "res_ERA5-Land_qdm_ERA5-Land_MSWEP.nc")
 DIR_OBS = "/ec/res4/scratch/ecme4047/ERA5-Land/SPEI/monthly/"
 
 # Aggregated field verifies against the last month of the window (January
@@ -80,8 +77,14 @@ VERIFY_MONTH_OFFSET = LEAD_OFFSET + LEADS[-1]
 FIRST_MONTH_OFFSET = LEAD_OFFSET + LEADS[0]
 if INIT_MONTH+VERIFY_MONTH_OFFSET>12 or INIT_MONTH+FIRST_MONTH_OFFSET<1:
     PATH_OBS  = DIR_OBS + f"SPEI_{METHOD}_{len(LEADS)}m_1993-2026_{COUNTRY}.nc"
+    PATH_FCST = DIR_FCST +\
+            (f"SPEI_{METHOD}_lead{LEAD_STR}_init{INIT_MONTH:02d}_1994-2026_{COUNTRY}_"
+             "res_ERA5-Land_qdm_ERA5-Land_MSWEP.nc")
 else:
     PATH_OBS  = DIR_OBS + f"SPEI_{METHOD}_{len(LEADS)}m_1993-2025_{COUNTRY}.nc"
+    PATH_FCST = DIR_FCST +\
+            (f"SPEI_{METHOD}_lead{LEAD_STR}_init{INIT_MONTH:02d}_1993-2025_{COUNTRY}_"
+             "res_ERA5-Land_qdm_ERA5-Land_MSWEP.nc")
 
 # one output file per family
 PATH_OUT_DET = DIR_FCST + \

@@ -61,7 +61,7 @@ import os
 # ----------------------------------------------------------------------
 COUNTRY = "Madagascar"
 METHOD = "Mod-Hargreaves"
-INIT_MONTH = int(os.environ.get("INIT_MONTH", 11))
+INIT_MONTH = int(os.environ.get("INIT_MONTH", 2))
 INIT_YEAR    = 1993        # first init year in the file
 INIT_END_YEAR = 2025       # last init year in the file
 LEADS        = (0, 1, 2)   # zero-based lead positions -> Nov, Dec, Jan
@@ -69,27 +69,33 @@ LEAD_OFFSET  = 0           # lead n = init + n months  -> lead 1 = November
 LEAD_STR = "".join(str(L + LEAD_OFFSET) for L in LEADS)
 
 DIR_FCST = f"/ec/res4/scratch/ecme4047/C3S_seasonal/ecmwf51/monthly/init_{INIT_MONTH:02d}/SPEI/"
-PATH_FCST = DIR_FCST +\
-        (f"SPEI_{METHOD}_lead{LEAD_STR}_init{INIT_MONTH:02d}_1993-2025_{COUNTRY}_"
-         "res_ERA5-Land_qdm_ERA5-Land_MSWEP.nc")
 DIR_OBS = "/ec/res4/scratch/ecme4047/ERA5-Land/SPEI/monthly/"
 
 # Aggregated field verifies against the last month of the window (January
 # for an Oct init), which is init month + 3.
 VERIFY_MONTH_OFFSET = LEAD_OFFSET + LEADS[-1]
 FIRST_MONTH_OFFSET = LEAD_OFFSET + LEADS[0]
-if INIT_MONTH+VERIFY_MONTH_OFFSET>12 or INIT_MONTH+FIRST_MONTH_OFFSET<1:
-    PATH_OBS  = DIR_OBS + f"SPEI_{METHOD}_{len(LEADS)}m_1993-2026_{COUNTRY}.nc"
+if INIT_MONTH+VERIFY_MONTH_OFFSET>12:
+    YR_STR_OBS = "1993-2026"
+    YR_STR_FCST = "1993-2025"
+elif INIT_MONTH+FIRST_MONTH_OFFSET<1:
+    YR_STR_OBS = "1993-2026"
+    YR_STR_FCST = "1994-2026"
 else:
-    PATH_OBS  = DIR_OBS + f"SPEI_{METHOD}_{len(LEADS)}m_1993-2025_{COUNTRY}.nc"
+    YR_STR_OBS = "1993-2025"
+    YR_STR_FCST = "1993-2025"
+PATH_OBS  = DIR_OBS + f"SPEI_{METHOD}_{len(LEADS)}m_{YR_STR_OBS}_{COUNTRY}.nc"
+PATH_FCST = DIR_FCST +\
+            (f"SPEI_{METHOD}_lead{LEAD_STR}_init{INIT_MONTH:02d}_{YR_STR_FCST}_{COUNTRY}_"
+             "res_ERA5-Land_qdm_ERA5-Land_MSWEP.nc")
 
 # one output file per family
 PATH_OUT_DET = DIR_FCST + \
         (f"SPEI_{METHOD}_deterministic_scores_lead{LEAD_STR}_init{INIT_MONTH:02d}"
-         f"_1993-2025_{COUNTRY}.nc")
+         f"_{YR_STR_FCST}_{COUNTRY}.nc")
 PATH_OUT_PROB = DIR_FCST + \
         (f"SPEI_{METHOD}_probabilistic_scores_lead{LEAD_STR}_init{INIT_MONTH:02d}"
-         f"_1993-2025_{COUNTRY}.nc")
+         f"_{YR_STR_FCST}_{COUNTRY}.nc")
 
 # which families to compute
 RUN_DETERMINISTIC = True
@@ -115,15 +121,15 @@ BOX_NAME = "Tamatave"
 
 if DOMAIN == "box":
     PATH_FCST = DIR_FCST + (f"SPEI_{METHOD}_lead{LEAD_STR}_init{INIT_MONTH:02d}"
-                            f"_{INIT_YEAR}-{INIT_END_YEAR}_{COUNTRY}_{BOX_NAME}.nc")
+                            f"_{YR_STR_FCST}_{COUNTRY}_{BOX_NAME}.nc")
     PATH_OBS = DIR_OBS + (f"SPEI_{METHOD}_{len(LEADS)}m_"
-                          f"{INIT_YEAR}-{INIT_END_YEAR}_{COUNTRY}_{BOX_NAME}.nc")
+                          f"{YR_STR_OBS}_{COUNTRY}_{BOX_NAME}.nc")
     PATH_OUT_DET = DIR_FCST + (
         f"SPEI_{METHOD}_deterministic_scores_lead{LEAD_STR}"
-        f"_init{INIT_MONTH:02d}_{INIT_YEAR}-{INIT_END_YEAR}_{COUNTRY}_{BOX_NAME}.nc")
+        f"_init{INIT_MONTH:02d}_{YR_STR_FCST}_{COUNTRY}_{BOX_NAME}.nc")
     PATH_OUT_PROB = DIR_FCST + (
         f"SPEI_{METHOD}_probabilistic_scores_lead{LEAD_STR}"
-        f"_init{INIT_MONTH:02d}_{INIT_YEAR}-{INIT_END_YEAR}_{COUNTRY}_{BOX_NAME}.nc")
+        f"_init{INIT_MONTH:02d}_{YR_STR_FCST}_{COUNTRY}_{BOX_NAME}.nc")
 elif DOMAIN != "map":
     raise ValueError('DOMAIN must be "map" or "box"')
 # ----------------------------------------------------------------------
