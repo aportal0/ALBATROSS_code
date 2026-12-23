@@ -31,11 +31,44 @@ import functions_spei as fSPEI
 # --------------------------------------------------------------------------
 
 # --- which branches to run -------------------------------------------------
-RUN_OBS = True           # observations: ERA5-Land + MSWEP -> SPEI
-RUN_FORECAST = False     # calibrated seasonal forecasts -> forecast SPEI
+RUN_OBS = False           # observations: ERA5-Land + MSWEP -> SPEI
+RUN_FORECAST = True     # calibrated seasonal forecasts -> forecast SPEI
 
 # "Hargreaves", "Mod-Hargreaves", or "both" (runs the SPEI chain twice).
 METHOD = "Mod-Hargreaves"
+
+# --- domain: map, box, or both -----------------------------------------
+# What to compute SPEI FOR. Set here, in the main; functions_spei.py holds
+# no box definition of its own, only the machinery that consumes the spec
+# below.
+#
+#   "map"  -- whole-grid SPEI only (the previous behaviour)
+#   "box"  -- box SPEI only
+#   "both" -- both, each written to its own files
+DOMAIN = "both"
+
+# --- box ---------------------------------------------------------------
+# Read only when DOMAIN is "box" or "both".
+#
+# Each box is described by:
+#   name           -- appended LAST in every box filename, after an "_":
+#                     SPEI_Mod-Hargreaves_1m_1993-2026_Madagascar_<name>.nc
+#   lat            -- closed latitude band, degrees (negative = south)
+#   lon_width      -- degrees EAST of the coastline
+#   coast_fallback -- longitude to use if the band holds no land/sea edge
+#
+# The box is filled with LAND cells only, so it follows the field's
+# not-NaN pattern and no ocean point enters the average.
+#
+# Use a single dict for one box, or a list of dicts to run several. If
+# DOMAIN is "map", BOXES is ignored -- including when it is empty, so the
+# map-only run never depends on the box being defined correctly.
+BOXES = [
+    {"name": "Tamatave",
+     "lat": (-18.5, -17.5),
+     "lon": (49.0, 50.0)},
+]
+
 
 
 # --- observation branch -------------------------------------------------------
@@ -43,7 +76,7 @@ METHOD = "Mod-Hargreaves"
 # YEARS is an inclusive (start, end) pair, used for the observation branch.
 COUNTRY = "Madagascar"
 YEARS = (1993, 2026)
-SCALES = [1,3,6,12]
+SCALES = [3]
 
 FORCE_REGRID = False     # True to ignore cached regridding weights
 FORCE_RECOMPUTE = False  # True to ignore saved precip and et0 files
@@ -51,7 +84,7 @@ FORCE_RECOMPUTE = False  # True to ignore saved precip and et0 files
 
 # --- forecast branch -------------------------------------------------------
 # The init month whose seasonal run is used, 1..12.
-INIT_MONTH = int(os.environ.get("INIT_MONTH", 2))
+INIT_MONTH = int(os.environ.get("INIT_MONTH", 1))
 
 # The hindcast span in the monthly forecast FILENAMES. This is the file
 # naming span, not the analysis span -- monthly_mean.py writes whatever
@@ -65,7 +98,7 @@ FORECAST_YEARS = (1993, 2025)
 # A window with a negative lead is a season window: it is filled with
 # observations before the init month and read from the shifted file family.
 # E.g. init 01 with (-1, 0, 1) -> Dec 1993 (obs), Jan 1994, Feb 1994.
-FORECAST_WINDOWS = [(-1, 0, 1)]
+FORECAST_WINDOWS = [(-2, -1, 0)] #[(-1, 0, 1), (0, 1, 2), (1, 2, 3)]
 
 
 # --------------------------------------------------------------------------
@@ -80,10 +113,37 @@ def main() -> int:
     methods = (["Hargreaves", "Mod-Hargreaves"] if METHOD == "both"
                else [METHOD])
 
+    # The domain decides which of the two sets is computed. The map runs
+    # with run_map=True/False; the boxes are the list to run, empty when
+    # the map is the only one wanted.
+    if DOMAIN not in ("map", "box", "both"):
+        raise ValueError('DOMAIN must be "map", "box" or "both"')
+
+    run_map = DOMAIN in ("map", "both")
+    if DOMAIN == "map":
+        boxes = []
+    else:
+        boxes = ([] if BOXES is None
+                 else [BOXES] if isinstance(BOXES, dict) else list(BOXES))
+
+    print(f"[domain] {DOMAIN}: map={'yes' if run_map else 'no'}, "
+          f"boxes={len(boxes)}", flush=True)
+    if boxes:
+        names = ", ".join(b["name"] for b in boxes)
+        print(f"[box] {names}", flush=True)
+    if DOMAIN == "box" and not boxes:
+        print("[box] DOMAIN is 'box' but BOXES is empty; "
+              "nothing will be written", flush=True)
+    if not (RUN_OBS or RUN_FORECAST):
+        print("[domain] neither branch is enabled; nothing will be written",
+              flush=True)
+
     # ---------------------------------------------------------- observations
     if RUN_OBS:
         for key in ("t2m", "mswep", "et0", "precip", "spei"):
-            os.makedirs(paths[key], exist_ok=True)
+            value = paths[key]
+            for d in (value if isinstance(value, (list, tuple)) else [value]):
+                os.makedirs(d, exist_ok=True)
         et0_names = {
             m: os.path.join(paths["et0"],
                             f"ET0_{m}_monthly_{y0}-{y1}_{COUNTRY}.nc")
@@ -124,8 +184,10 @@ def main() -> int:
             lsm = fSPEI.land_fraction(paths, COUNTRY, et0[method])
             balance = fSPEI.water_balance(precip["precipitation"],
                                           et0[method], lsm)
-            fSPEI.write_spei(balance, paths["spei"], method, YEARS, SCALES,
-                             COUNTRY)
+            fSPEI.write_spei(balance, paths["spei"], method, YEARS,
+                             SCALES, COUNTRY,
+                             box_specs=boxes,
+                             run_map=run_map)
 
     # -------------------------------------------------------------- forecast
     if RUN_FORECAST:
@@ -138,7 +200,9 @@ def main() -> int:
             fSPEI.run_forecast_spei(
                 paths, COUNTRY, INIT_MONTH, method,
                 windows=FORECAST_WINDOWS, years=FORECAST_YEARS,
-                lsm=lsm_fc)
+                lsm=lsm_fc,
+                box_specs=boxes,
+                run_map=run_map)
 
     print("Done")
     return 0

@@ -39,6 +39,273 @@ def boxes_african_countries(name_country):
     return boxes[name_country.lower()]
 
 
+# ------------------------------------------------------------------ box
+# A box is used as a single reduced series rather than a masked map: the
+# water balance is averaged over the box's LAND cells and SPEI is then
+# fitted on that one series.
+#
+# WHICH box -- and whether to compute one at all -- is decided in the main
+# script, not here. `box_spec` is a plain dict passed down from there:
+#
+#     box_spec = {"name": "east_coast",          # added last in filenames
+#                 "lat": (-18.5, -17.5),          # closed latitude band
+#                 "lon": (49.0, 50.0)}            # closed longitude band
+#
+# Nothing below reads a module-level box constant, so changing the box is
+# an edit in one place: the main script.
+DEFAULT_BOX_SPEC = {
+    "name": None,
+    "lat": (-18.5, -17.5),
+    "lon": (49.0, 50.0),
+}
+
+
+def _resolve_box_specs(box_specs):
+    """Normalise the main script's box list into resolved specs.
+
+    Accepts a single dict, a list of dicts, a name string, or None. Names
+    that do not resolve are dropped with a message, so a missing name
+    never silently writes files with an empty suffix.
+    """
+    if box_specs is None:
+        return []
+    if isinstance(box_specs, dict) or isinstance(box_specs, str):
+        box_specs = [box_specs]
+
+    out = []
+    for spec in box_specs:
+        r = resolve_box_spec(spec)
+        if r is None:
+            print(f"[box] no name for {spec!r}; skipped", flush=True)
+            continue
+        out.append(r)
+    return out
+
+
+def resolve_box_spec(box_spec=None, name=None):
+    """Fill in a box spec from the main script, or return None for no box.
+
+    `box_spec` may be a dict as above, or True/False/None for backwards
+    compatibility. `name` overrides the spec's name when given. A spec
+    with no name means the box is not written.
+    """
+    if box_spec in (None, False):
+        return None
+    if box_spec is True:
+        spec = dict(DEFAULT_BOX_SPEC)
+    elif isinstance(box_spec, dict):
+        spec = {**DEFAULT_BOX_SPEC, **box_spec}
+    elif isinstance(box_spec, str):
+        spec = {**DEFAULT_BOX_SPEC, "name": box_spec}
+    else:
+        raise TypeError("box_spec must be a dict, a name string, or None")
+
+    if name:
+        spec["name"] = name
+    spec["name"] = prepare_box_name(spec.get("name"))
+    if spec["name"] is None:
+        return None
+    return spec
+
+
+def lon_lat_names(da):
+    """Coordinate names, tolerant of both spellings."""
+    lon_name = "lon" if "lon" in da.coords else "longitude"
+    lat_name = "lat" if "lat" in da.coords else "latitude"
+    return lon_name, lat_name
+
+
+def land_mask_2d(ref):
+    """Boolean LAND mask (True on land) from a field's not-NaN pattern.
+
+    A grid point that carries a value is land; NaN points are ocean. Any
+    non-spatial dimension is squeezed, so a 2-D or 3-D field both work.
+    """
+    lon_name, lat_name = lon_lat_names(ref)
+    coords = {n: 0 for n in ref.dims if n not in (lon_name, lat_name)}
+    v = np.asarray(ref.isel(coords, drop=True).values
+                   if coords else ref.values, dtype=float)
+    while v.ndim > 2:
+        v = v[0]
+    return np.isfinite(v.squeeze())
+
+
+def box_mask_and_coords(ref, spec, verbose=True):
+    """(mask, lon, lat, bounds) for the box's LAND cells.
+
+    The box is the plain lat/lon rectangle in `spec` -- `lat` and `lon`
+    are each a closed (min, max) pair -- and the cells inside it are then
+    restricted to LAND. Ocean points are removed with the grid's land
+    mask, so the box holds no ocean cell even where the rectangle covers
+    open water.
+
+    Returns the mask, the coordinate arrays, and the rectangle's bounds as
+    a dict, so nothing downstream has to re-derive them.
+    """
+    lon_name, lat_name = lon_lat_names(ref)
+    lon = np.asarray(ref[lon_name].values, dtype=float)
+    lat = np.asarray(ref[lat_name].values, dtype=float)
+
+    lat_lo, lat_hi = min(spec["lat"]), max(spec["lat"])
+    lon_lo, lon_hi = min(spec["lon"]), max(spec["lon"])
+
+    land = land_mask_2d(ref)
+    if land.shape != (lat.size, lon.size):
+        raise ValueError(
+            f"land mask shape {land.shape} does not match grid "
+            f"({lat.size}, {lon.size})"
+        )
+
+    # the lat/lon rectangle ...
+    in_box = ((lat[:, None] >= lat_lo) & (lat[:, None] <= lat_hi) &
+              (lon[None, :] >= lon_lo) & (lon[None, :] <= lon_hi))
+    # ... then the ocean points are dropped, leaving land cells only
+    msk = in_box & land
+    bounds = {"lat_min": lat_lo, "lat_max": lat_hi,
+              "lon_min": lon_lo, "lon_max": lon_hi}
+
+    if verbose:
+        print(f"[box] {int(msk.sum())} land cells of {int(in_box.sum())} "
+              f"in the rectangle; lat {lat_lo}..{lat_hi}, "
+              f"lon {lon_lo}..{lon_hi}", flush=True)
+        if not msk.any():
+            print(f"[box] the rectangle holds no land cells (of "
+                  f"{int(in_box.sum())}); nothing will be averaged",
+                  flush=True)
+    return msk, lon, lat, bounds
+
+
+def box_mean_series(da, spec, ref=None, weights=None, verbose=False):
+    """cos(lat)-weighted land mean of `da` over the box, along time.
+
+    `da` may carry a `time` axis, or `lead` for the forecast balance. All
+    other axes are collapsed by the same weighted mean, so a
+    (lead, number, init_year, lat, lon) field reduces to
+    (lead, number, init_year).
+
+    `ref` supplies the land mask when `da` is not itself masked (pass the
+    forecast field carrying the grid's NaN pattern).
+    Returns (reduced, meta) where meta records the box for saving.
+    """
+    if ref is None:
+        ref = da
+    msk, lon, lat, bounds = box_mask_and_coords(ref, spec, verbose=verbose)
+
+    lat_name = lon_lat_names(da)[1]
+    da_lat = np.asarray(da[lat_name].values, dtype=float)
+    if da_lat.size != lat.size:
+        raise ValueError("box mask and field are on different latitude axes")
+
+    w = np.cos(np.deg2rad(lat))
+    w2d = np.broadcast_to(w[:, None], msk.shape)
+    # share the box's land cells across all leading (non-spatial) axes
+    w_full = np.broadcast_to(w2d, da.shape)
+    good = np.broadcast_to(msk, da.shape) & np.isfinite(da.values)
+
+    num = np.where(good, da.values * w_full, 0.0).sum(axis=(-2, -1))
+    den = np.where(good, w_full, 0.0).sum(axis=(-2, -1))
+    with np.errstate(invalid="ignore", divide="ignore"):
+        reduced = np.where(den > 0, num / den, np.nan)
+
+    dims = [d for d in da.dims if d not in (lon_lat_names(da))]
+    out = xr.DataArray(reduced, dims=dims,
+                       coords={d: da[d] for d in dims},
+                       name=da.name or "balance_box")
+    out.attrs["box"] = "cos-lat land mean, east-coast box"
+    meta = {
+        "lat_min": float(min(spec["lat"])), "lat_max": float(max(spec["lat"])),
+        "lon_min": float(min(spec["lon"])), "lon_max": float(max(spec["lon"])),
+        "n_cells": int(msk.sum()),
+        "lon_width": float(abs(max(spec["lon"]) - min(spec["lon"]))),
+        "name": spec["name"],
+        "weights": "cos(latitude)",
+    }
+    return out, meta
+
+
+def prepare_box_name(name, env_var="SPEI_BOX_NAME"):
+    """Normalise the user-set box name for use in filenames.
+
+    The name is set by hand in the driver (BOX_NAME) -- it is not derived
+    and not prompted for, so the same name is used across runs and the
+    files stay comparable. `$SPEI_BOX_NAME` is used when `name` is empty,
+    so a batch run can set it once.
+
+    The name is appended LAST in every box filename, after an underscore:
+
+        SPEI_Mod-Hargreaves_1m_1993-2026_Madagascar_<BOX_NAME>.nc
+
+    Returns None when no name is available, which means the box is not
+    written at all.
+    """
+    if name is True:
+        name = None
+    if not name:
+        name = os.environ.get(env_var, "")
+    name = str(name).strip().lstrip("_").strip() if name else ""
+    if not name:
+        print("[box] no BOX_NAME set; the box will not be written",
+              flush=True)
+        return None
+    # keep filenames sane: no path separators or whitespace
+    for bad in (os.sep, os.altsep, " "):
+        if bad:
+            name = name.replace(bad, "-")
+    return name
+
+
+def box_stem_with(name, stem):
+    """Append the box name LAST, after an underscore, before ".nc".
+
+    Every box output filename ends in `_{name}.nc`:
+
+        SPEI_Mod-Hargreaves_1m_1993-2026_Madagascar_east_coast.nc
+        balance_Mod-Hargreaves_monthly_1993-2026_Madagascar_east_coast.nc
+        box_definition_Madagascar_east_coast.nc
+        fitparams_Mod-Hargreaves_1m_1993-2026_Madagascar_east_coast.nc
+
+    A `stem` that already ends in ".nc" has the suffix inserted before it,
+    so callers may pass either form.
+    """
+    if stem.endswith(".nc"):
+        stem = stem[:-3]
+    return f"{stem}_{name}.nc"
+
+
+def save_box_definition(meta, path, extra=None):
+    """Write the box definition and its per-cell mask to a NetCDF file."""
+    ds = xr.Dataset({
+        "land_mask": (("lat", "lon"), meta["mask"]),
+    }, coords={"lat": meta["lat"], "lon": meta["lon"]})
+    for k in ("lat_min", "lat_max", "lon_min", "lon_max",
+              "n_cells", "lon_width", "name"):
+        if k in meta:
+            ds.attrs[k] = meta[k]
+    ds.attrs["weights"] = meta["weights"]
+    if extra:
+        ds.attrs.update(extra)
+    ds.to_netcdf(path)
+    return path
+
+
+def append_params_csv(path, rows, verbose=True):
+    """Append parameter rows to a CSV, writing a header on first creation.
+
+    `rows` is a list of dicts sharing one column set. Appending rather
+    than rewriting keeps every lead month and init month in one file
+    across runs.
+    """
+    if not rows:
+        return path
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    df = pd.DataFrame(rows)
+    header = not os.path.exists(path)
+    df.to_csv(path, mode="a", header=header, index=False)
+    if verbose:
+        print(f"[box] params appended to {path} ({len(rows)} rows)", flush=True)
+    return path
+
+
 def subset_box(da, box):
     """Subset a DataArray to a geographic box, handling both coord namings.
 
@@ -269,6 +536,9 @@ def _spei_1d(values, months, cal_mask):
     calibration sample is too small to fit are left as NaN.
     """
     out = np.full(values.shape, np.nan, dtype=float)
+    # one (beta, loc, scale) per calendar month, NaN where unfitted.
+    # Returned so the box SPEI's parameters can be saved.
+    params = np.full((12, 3), np.nan, dtype=float)
 
     for m in range(1, 13):
         idx = (months == m)
@@ -283,6 +553,7 @@ def _spei_1d(values, months, cal_mask):
         beta, loc, scale = _fit_loglogistic_pwm(cal_vals)
         if np.isnan(beta):
             continue
+        params[m - 1] = (beta, loc, scale)
 
         vals = values[idx]
         good = np.isfinite(vals)
@@ -296,7 +567,7 @@ def _spei_1d(values, months, cal_mask):
         out_month[good] = norm.ppf(probs[good])
         out[idx] = out_month
 
-    return out
+    return out, params
 
 
 def _fit_loglogistic_pwm_diagnostic(series):
@@ -393,10 +664,10 @@ def _spei_point_worker(args):
     j, vals, months, cal_mask, min_valid = args
 
     if np.isfinite(vals).sum() < min_valid:
-        return j, np.full(vals.shape, np.nan, dtype=np.float32)
+        return j, np.full(vals.shape, np.nan, dtype=np.float32), None
 
-    out = _spei_1d(vals, months, cal_mask).astype(np.float32)
-    return j, out
+    out, params = _spei_1d(vals, months, cal_mask)
+    return j, out.astype(np.float32), params
 
 
 def compute_spei(balance, scale, cal_start, cal_end,
@@ -437,6 +708,8 @@ def compute_spei(balance, scale, cal_start, cal_end,
     arr_valid = arr[:, valid_points]
 
     out_valid = np.full(arr_valid.shape, np.nan, dtype=np.float32)
+    # (point, month, 3) fitted parameters, NaN where a month was unfitted
+    par_valid = np.full((arr_valid.shape[1], 12, 3), np.nan, dtype=float)
 
     min_valid = max(8, scale + 6)
 
@@ -448,15 +721,20 @@ def compute_spei(balance, scale, cal_start, cal_end,
             vals = arr_valid[:, k]
             if np.isfinite(vals).sum() < min_valid:
                 continue
-            out_valid[:, k] = _spei_1d(vals, months, cal_mask)
+            res, par = _spei_1d(vals, months, cal_mask)
+            out_valid[:, k] = res
+            par_valid[k] = par
     else:
         tasks = [
             (k, arr_valid[:, k], months, cal_mask, min_valid)
             for k in range(arr_valid.shape[1])
         ]
         with Pool(processes=n_workers) as pool:
-            for k, out in pool.imap_unordered(_spei_point_worker, tasks, chunksize=chunk_size):
+            for k, out, par in pool.imap_unordered(_spei_point_worker, tasks,
+                                                   chunksize=chunk_size):
                 out_valid[:, k] = out
+                if par is not None:
+                    par_valid[k] = par
 
     out = np.full(arr.shape, np.nan, dtype=np.float32)
     out[:, valid_points] = out_valid
@@ -473,7 +751,29 @@ def compute_spei(balance, scale, cal_start, cal_end,
     spei.attrs["calibration_start"] = cal_start
     spei.attrs["calibration_end"] = cal_end
 
-    return spei
+    # Fitted parameters on the original grid, one set per calendar month.
+    n_lat, n_lon = int(balance.sizes[lat_dim]), int(balance.sizes[lon_dim])
+    par_flat = np.full((12, 3, n_lat * n_lon), np.nan, dtype=float)
+    par_flat[:, :, valid_points] = np.moveaxis(par_valid, 0, -1)
+
+    par_ds = xr.Dataset(
+        {
+            "beta":  (("month", lat_dim, lon_dim),
+                      par_flat[:, 0].reshape(12, n_lat, n_lon)),
+            "loc":   (("month", lat_dim, lon_dim),
+                      par_flat[:, 1].reshape(12, n_lat, n_lon)),
+            "scale": (("month", lat_dim, lon_dim),
+                      par_flat[:, 2].reshape(12, n_lat, n_lon)),
+        },
+        coords={"month": np.arange(1, 13),
+                lat_dim: balance[lat_dim], lon_dim: balance[lon_dim]},
+    )
+    par_ds.attrs["fit"] = "log-logistic PWM, per calendar month"
+    par_ds.attrs["scale_months"] = scale
+    par_ds.attrs["calibration_start"] = cal_start
+    par_ds.attrs["calibration_end"] = cal_end
+
+    return spei, par_ds
 
 
 # ==========================================================================
@@ -717,8 +1017,20 @@ def water_balance(precip, et0_daily, lsm=None):
 
 
 def write_spei(balance, out_dir, method, years, scales, country,
-               verbose=True):
+               verbose=True, box_specs=None, run_map=True, csv_path=None):
     """Compute SPEI at each scale and write it, plus the balance, to `out_dir`.
+
+    `run_map` writes the whole-grid SPEI; `box_specs` is the list of boxes
+    to write, each a dict with keys `name`, `lat` and `lon`, each pair a
+    closed (min, max) range (see `resolve_box_spec`), as set in the main
+    script.
+    Passing an empty list for `box_specs`, or `run_map=False`, is how the
+    domain option selects "map", "box" or "both".
+
+    For each box the water balance is reduced to that box's
+    cos(lat)-weighted land mean and SPEI is fitted on that one series per
+    calendar month. The name is appended LAST in every box filename, after
+    an underscore.
 
     Returns the dict of {scale: surname} written.
     """
@@ -727,17 +1039,151 @@ def write_spei(balance, out_dir, method, years, scales, country,
     os.makedirs(out_dir, exist_ok=True)
     written = {}
 
-    for scale in scales:
-        spei = compute_spei(balance, scale=scale,
-                            cal_start=cal_start, cal_end=cal_end)
+    boxes = _resolve_box_specs(box_specs)
+
+    # ---- whole map: unchanged, one fit per grid point ------------------
+    for scale in (scales if run_map else []):
+        spei, par_ds = compute_spei(balance, scale=scale,
+                                    cal_start=cal_start, cal_end=cal_end)
         name = f"SPEI_{method}_{scale}m_{y0}-{y1}_{country}.nc"
         spei.to_netcdf(os.path.join(out_dir, name))
         written[scale] = name
         if verbose:
             print(f"[SPEI] saved scale {scale}", flush=True)
+        par_name = f"fitparams_{method}_{scale}m_{y0}-{y1}_{country}.nc"
+        par_ds.to_netcdf(os.path.join(out_dir, par_name))
+        written[f"fitparams_map_{scale}"] = par_name
+        if verbose:
+            print(f"[SPEI] saved {par_name}", flush=True)
 
-    balance.to_netcdf(os.path.join(
-        out_dir, f"water-balance_{method}_monthly_{y0}-{y1}_{country}.nc"))
+    if run_map:
+        balance.to_netcdf(os.path.join(
+            out_dir, f"water-balance_{method}_monthly_{y0}-{y1}_{country}.nc"))
+
+    if not boxes:
+        return written
+
+    # One balance file per box is written below, so the map balance is
+    # skipped when the map itself was not asked for.
+    for box in boxes:
+        _write_box_spei(balance, out_dir, method, years, scales, country,
+                        box, written, csv_path=csv_path, verbose=verbose)
+
+    return written
+
+
+def _write_box_spei(balance, out_dir, method, years, scales, country,
+                    box, written, csv_path=None, verbose=True):
+    """The box branch for one box: balance, definition, SPEI and params."""
+    y0, y1 = years
+    cal_start, cal_end = f"{y0}-01-01", f"{y1}-12-31"
+    print(f"[box] '{box['name']}' lat {box['lat']}, "
+          f"lon {min(box['lon'])}..{max(box['lon'])}", flush=True)
+
+    # ---- the box: ONE series, so ONE set of parameters per month ------
+    balance_box, meta = box_mean_series(balance, box, verbose=verbose)
+    meta["mask"] = box_mask_and_coords(balance, box, verbose=False)[0]
+    meta["lat"] = np.asarray(balance[lon_lat_names(balance)[1]].values)
+    meta["lon"] = np.asarray(balance[lon_lat_names(balance)[0]].values)
+    box_balance_name = box_stem_with(
+        box["name"], f"water-balance_{method}_monthly_{y0}-{y1}_{country}")
+    balance_box.to_netcdf(os.path.join(out_dir, box_balance_name))
+    written["balance_box"] = box_balance_name
+    if verbose:
+        print(f"[box] saved {box_balance_name}", flush=True)
+
+    box_def_name = box_stem_with(
+        box["name"], f"box_definition_{country}")
+    save_box_definition(meta, os.path.join(out_dir, box_def_name),
+                        extra={"method": method, "years": f"{y0}-{y1}"})
+    written["box_definition"] = box_def_name
+
+    rows = []
+    for scale in scales:
+        # The box is ONE series: fit it with _spei_1d directly.
+        #
+        # compute_spei cannot be used here. It ends with
+        # `accum.stack(point=(lat_dim, lon_dim))`, which needs a spatial
+        # grid to stack; the reduced box balance has only `time`, so it
+        # raised KeyError: 'lat'. _spei_1d is the routine compute_spei
+        # calls per grid point, and it takes exactly this series shape.
+        accum = balance_box.rolling({"time": scale},
+                                    min_periods=scale).sum()
+        months = accum["time"].dt.month.values
+        cal_mask = ((accum["time"] >= np.datetime64(cal_start)) &
+                    (accum["time"] <= np.datetime64(cal_end))).values
+        box_vals = np.asarray(accum.values, dtype=float)
+
+        box_out, params = _spei_1d(box_vals, months, cal_mask)
+        # params is (12, 3): beta, loc, scale per calendar month
+
+        spei_box = xr.DataArray(
+            box_out, coords={"time": accum["time"]}, dims=["time"],
+            name="SPEI")
+        spei_box.attrs["units"] = "-"
+        spei_box.attrs["scale_months"] = scale
+        spei_box.attrs["calibration_start"] = cal_start
+        spei_box.attrs["calibration_end"] = cal_end
+        spei_box.attrs["box_name"] = box["name"]
+        spei_box.attrs["fit"] = "log-logistic PWM, per calendar month"
+
+        box_stem = f"{method}_{scale}m_{y0}-{y1}_{country}"
+        name = box_stem_with(box["name"], f"SPEI_{box_stem}")
+        spei_box.to_netcdf(os.path.join(out_dir, name))
+        written[scale] = name
+        if verbose:
+            print(f"[box] saved scale {scale}", flush=True)
+
+        # ---- box parameters, one file per scale -----------------------
+        # Same naming as the map's fitparams_...nc, with `_box`, so the
+        # pair for a given scale sits side by side. `month` is the axis
+        # because the observation chain fits one log-logistic per calendar
+        # month; there is no lat/lon, since the box is ONE series.
+        box_par = xr.Dataset(
+            {
+                "beta":  (("month",), np.asarray(params[:, 0], dtype=float)),
+                "loc":   (("month",), np.asarray(params[:, 1], dtype=float)),
+                "scale": (("month",), np.asarray(params[:, 2], dtype=float)),
+            },
+            coords={"month": np.arange(1, 13, dtype=int)},
+        )
+        box_par["n_cells"] = xr.DataArray(meta["n_cells"])
+        box_par["lon_min"] = xr.DataArray(meta["lon_min"])
+        box_par["lon_max"] = xr.DataArray(meta["lon_max"])
+        box_par.attrs["fit"] = "log-logistic PWM, per calendar month"
+        box_par.attrs["domain"] = "east-coast land box (single series)"
+        box_par.attrs["box_name"] = box["name"]
+        box_par.attrs["box_lat"] = f"{min(box['lat'])}..{max(box['lat'])}"
+        box_par.attrs["box_lon"] = f"{min(box['lon'])}..{max(box['lon'])}"
+        box_par.attrs["lon_min"] = meta["lon_min"]
+        box_par.attrs["lon_max"] = meta["lon_max"]
+        box_par.attrs["n_cells"] = meta["n_cells"]
+        box_par.attrs["scale_months"] = scale
+        box_par.attrs["calibration_start"] = cal_start
+        box_par.attrs["calibration_end"] = cal_end
+        box_par_name = box_stem_with(
+            box["name"], f"fitparams_{box_stem}")
+        box_par.to_netcdf(os.path.join(out_dir, box_par_name))
+        written[f"fitparams_box_{scale}"] = box_par_name
+        if verbose:
+            print(f"[box] saved {box_par_name}", flush=True)
+
+        # one row per calendar month: the parameters the box SPEI was
+        # computed with, for this scale
+        for mi in range(12):
+            rows.append({
+                "domain": "box", "method": method, "scale": scale,
+                "month": mi + 1,
+                "beta": float(params[mi, 0]),
+                "loc": float(params[mi, 1]),
+                "scale_par": float(params[mi, 2]),
+                "n_cells": meta["n_cells"],
+                "lon_min": meta["lon_min"], "lon_max": meta["lon_max"],
+            })
+
+    if csv_path:
+        append_params_csv(csv_path, rows, verbose=verbose)
+
     return written
 
 
@@ -749,7 +1195,11 @@ def forecast_monthly_file(root, kind, init_month, country, years):
     """
     var, calib = FORECAST_VARS[kind]
     y0, y1 = years
-    name = (f"{var}_monthly_lead0-3_init{init_month:02d}_{y0}-{y1}_"
+    # A one-year span renders as ONE year, not "2026-2026": the new-year
+    # files are named for the single year they hold. A real span keeps its
+    # {y0}-{y1} form, so the hindcast names are untouched.
+    span = str(y0) if int(y0) == int(y1) else f"{y0}-{y1}"
+    name = (f"{var}_monthly_lead0-3_init{init_month:02d}_{span}_"
             f"{country}_res_ERA5-Land_qdm_{calib}.nc")
     return f"{root}/init_{init_month:02d}/{var}/{name}"
 
@@ -1234,6 +1684,150 @@ def compute_spei_forecast(balance, scale=None, lead_index=None,
     return spei, par_ds
 
 
+def box_spei_forecast(balance, out_dir, method, init_month, country, years,
+                      lead_index=None, csv_path=None, verbose=True,
+                      params_path=None, box_spec=None):
+    """Box SPEI for one forecast init month and window.
+
+    The window in `lead_index` IS the accumulation, exactly as for the map:
+    `compute_spei_forecast` sums the balance over those leads, so a window
+    of (-1, 0, 1) is a 3-month SPEI and yields ONE field, not one per lead.
+    The box version differs only in that the balance is first reduced to
+    the box's cos(lat)-weighted land mean, giving one series per member.
+
+    The fitted parameters are written as a NetCDF shaped like the map's
+    `fitparams_...nc`, with an `init_month` axis so repeated calls for
+    different inits append along it. There is one triple per box and init:
+    the accumulation spans the leads, so `lead` is not an axis but is
+    recorded as an attribute.
+    """
+    os.makedirs(out_dir, exist_ok=True)
+    box = resolve_box_spec(box_spec)
+    if box is None:
+        print("[box] no box requested; skipping the forecast box", flush=True)
+        return []
+    leads = list(balance["lead"].values) if lead_index is None else list(lead_index)
+
+    # ---- reduce the balance over the box's LAND cells, keeping `lead` ---
+    # The reduction happens BEFORE the window sum so the accumulation is
+    # still done on the lead axis, exactly as the map does it. `slc` is the
+    # land mask; the mean is cos(lat)-weighted, NaN cells dropped.
+    msk, bx_lon, bx_lat, bx_bounds = box_mask_and_coords(
+        balance, box, verbose=verbose)
+    if not msk.any():
+        print(f"[box] '{box['name']}' holds no land cells; nothing to fit",
+              flush=True)
+        return []
+
+    w = np.cos(np.deg2rad(bx_lat))
+    w2d = np.broadcast_to(w[:, None], msk.shape)
+    w3d = np.broadcast_to(w2d, balance.shape)
+
+    vals = np.asarray(balance.values, dtype=float)
+    good = np.broadcast_to(msk, balance.shape) & np.isfinite(vals)
+    num = np.where(good, vals * w3d, 0.0).sum(axis=(-2, -1))
+    den = np.where(good, w3d, 0.0).sum(axis=(-2, -1))
+    with np.errstate(invalid="ignore", divide="ignore"):
+        reduced = np.where(den > 0, num / den, np.nan)
+    # (lead, number, init_year)
+    balance_box = xr.DataArray(
+        reduced, dims=("lead", "number", "init_year"),
+        coords={"lead": balance["lead"], "number": balance["number"],
+                "init_year": balance["init_year"]},
+        name="balance_box")
+
+    # ---- the window accumulation, on the reduced series ----------------
+    window = balance_box.sel(lead=leads).sum("lead", skipna=False)
+    series = window  # (number, init_year)
+
+    # ---- ONE pooled fit on the box series ------------------------------
+    # _spei_window_pooled takes a flat member-major array and needs no
+    # spatial axis, so the box skips compute_spei_forecast entirely.
+    n_mem = int(series.sizes["number"])
+    n_year = int(series.sizes["init_year"])
+    flat = np.asarray(series.values, dtype=float).reshape(-1)
+    fitted, par = _spei_window_pooled(flat, n_mem, n_year)
+
+    spei_box = xr.DataArray(
+        fitted.reshape(n_mem, n_year),
+        dims=("number", "init_year"),
+        coords={"number": series["number"], "init_year": series["init_year"]},
+        name="SPEI")
+    spei_box.attrs["units"] = "-"
+    spei_box.attrs["leads"] = leads
+    spei_box.attrs["fit"] = "log-logistic PWM pooled over all members"
+
+    meta = {"lat_min": bx_bounds["lat_min"], "lat_max": bx_bounds["lat_max"],
+            "lon_min": bx_bounds["lon_min"], "lon_max": bx_bounds["lon_max"],
+            "n_cells": int(msk.sum()), "name": box["name"],
+            "weights": "cos(latitude)"}
+
+    b, l, sc = float(par[0]), float(par[1]), float(par[2])
+
+    y0, y1 = years
+    leads_str = "".join(str(int(x)) for x in leads)
+    stem = f"{method}_lead{leads_str}_init{init_month:02d}_{y0}-{y1}_{country}"
+
+    name = box_stem_with(box["name"], f"SPEI_{stem}")
+    spei_box.to_netcdf(os.path.join(out_dir, name))
+    if verbose:
+        print(f"[box-fcst] saved {name}", flush=True)
+
+    series.to_netcdf(os.path.join(
+        out_dir, box_stem_with(box["name"], f"water-balance_{stem}")))
+
+    save_box_definition(
+        {**meta, "mask": box_mask_and_coords(balance, box, verbose=False)[0],
+         "lat": np.asarray(balance[lon_lat_names(balance)[1]].values),
+         "lon": np.asarray(balance[lon_lat_names(balance)[0]].values)},
+        os.path.join(out_dir, box_stem_with(
+            box["name"], f"box_definition_{country}_init{init_month:02d}")),
+        extra={"method": method, "init_month": int(init_month),
+               "leads": leads})
+
+    # ---- parameters: one triple per box and init ----------------------
+    par_ds = xr.Dataset(
+        {
+            "beta":      (("init_month",), np.asarray([b])),
+            "loc":       (("init_month",), np.asarray([l])),
+            "scale":     (("init_month",), np.asarray([sc])),
+            "n_cells":   (("init_month",), np.asarray([meta["n_cells"]])),
+            "lon_min":   (("init_month",), np.asarray([meta["lon_min"]])),
+            "lon_max":   (("init_month",), np.asarray([meta["lon_max"]])),
+        },
+        coords={"init_month": np.asarray([int(init_month)], dtype=int)},
+    )
+    par_ds.attrs["fit"] = "log-logistic PWM, box land-mean, pooled over members"
+    par_ds.attrs["domain"] = f"land box '{box['name']}'"
+    par_ds.attrs["box_name"] = box["name"]
+    par_ds.attrs["box_lat"] = f"{min(box['lat'])}..{max(box['lat'])}"
+    par_ds.attrs["box_lon"] = f"{min(box['lon'])}..{max(box['lon'])}"
+    par_ds.attrs["leads"] = leads
+    par_ds.attrs["accumulation_months"] = len(leads)
+    par_ds.attrs["n_members"] = int(balance.sizes.get("number", 0))
+    par_ds.attrs["n_years"] = int(balance.sizes.get("init_year", 0))
+
+    par_name = params_path or os.path.join(
+        out_dir, box_stem_with(box["name"], f"fitparams_{stem}"))
+    par_ds.to_netcdf(par_name)
+    if verbose:
+        print(f"[box-fcst] saved {par_name}", flush=True)
+
+    rows = [{
+        "domain": "box_forecast", "method": method,
+        "init_month": int(init_month), "leads": leads_str,
+        "accumulation_months": len(leads),
+        "beta": b, "loc": l, "scale_par": sc,
+        "n_cells": meta["n_cells"],
+        "lon_min": meta["lon_min"], "lon_max": meta["lon_max"],
+        "n_members": int(balance.sizes.get("number", 0)),
+        "n_years": int(balance.sizes.get("init_year", 0)),
+    }]
+    if csv_path:
+        append_params_csv(csv_path, rows, verbose=verbose)
+    return rows
+
+
 def write_spei_forecast(balance, out_dir, method, init_month, country, years,
                         lead_index=None, verbose=True):
     """Compute the forecast SPEI for one init month and window.
@@ -1266,18 +1860,72 @@ def write_spei_forecast(balance, out_dir, method, init_month, country, years,
     return spei_name
 
 
+def lead_group_years(init_month, leads, years):
+    """The init_year list a lead group should be labelled with.
+
+    Per lead group, not per init month. The shift applies only when a lead
+    reaches into the year BEFORE the init month's own year -- that is,
+    only when the observation-filled part of the window sits in an earlier
+    year than lead 0. The test is the same one `_crosses_year` uses:
+
+        interchangeable: (init_month - 1 + lead) < 0
+
+    The init year itself is unchanged whenever the leads stay in the init
+    year or later, so for init 12 every group keeps the plain span:
+
+        init 12, (-1, 0, 1) -> Nov, Dec, Jan -> no shift -> 1993-2025
+        init 12, (0, 1, 2)  -> Dec, Jan, Feb -> no shift -> 1993-2025
+        init 12, (1, 2, 3)  -> Jan, Feb, Mar -> no shift -> 1993-2025
+        init  1, (-1, 0, 1) -> Dec, Jan, Feb -> shift    -> 1994-2026
+
+    Returns a numpy array of ints, one per init year in `years`.
+    """
+    y0, y1 = years
+    shifted = any(int(init_month) - 1 + int(l) < 0 for l in leads)
+    return (np.arange(y0 + 1, y1 + 2) if shifted
+            else np.arange(y0, y1 + 1))
+
+
+def relabel_lead_group(da, init_month, leads, years, verbose=True):
+    """Recompute `init_year` for one lead group and write it back.
+
+    The rows are unchanged and in the same order; only the coordinate is
+    rebuilt, so each lead group carries the years its own window covers.
+    """
+    want = lead_group_years(init_month, leads, years)
+    n_have = int(da.sizes["init_year"])
+    if n_have != want.size:
+        raise ValueError(
+            f"leads {list(leads)}: init_year has {n_have} values but the "
+            f"recomputed list has {want.size}; refusing to relabel"
+        )
+    have = (int(da["init_year"].values[0]), int(da["init_year"].values[-1]))
+    out = da.assign_coords(init_year=want)
+    if verbose:
+        print(f"[fcst] leads {list(leads)}: init_year "
+              f"{have[0]}-{have[1]} -> {want[0]}-{want[-1]}", flush=True)
+    return out
+
+
 def write_forecast_balance(balance, out_dir, method, init_month, country,
-                           years=(1993, 2025), verbose=True):
+                           years=(1993, 2025), verbose=True, leads_tag=None):
     """Write the full monthly forecast water balance for one init month.
 
     Dims (lead, number, init_year, lat, lon), mm/month -- the whole lead
     series in one file, as the monthly input forecasts are stored, rather
-    than a per-window slice. Written once per init month and method.
+    than a per-window slice.
+
+    ONE file per init month, covering every lead that any window uses, so
+    the windows do not each write their own balance. `leads_tag` overrides
+    the `lead{a}-{b}` part of the name when the caller has already merged
+    lead sets; otherwise it is taken from the file.
     """
     os.makedirs(out_dir, exist_ok=True)
     y0, y1 = years
-    lv = [int(l) for l in balance["lead"].values]
-    name = (f"water-balance_{method}_monthly_lead{lv[0]}-{lv[-1]}"
+    if leads_tag is None:
+        lv = [int(l) for l in balance["lead"].values]
+        leads_tag = f"{lv[0]}-{lv[-1]}"
+    name = (f"water-balance_{method}_monthly_lead{leads_tag}"
             f"_init{init_month:02d}_{y0}-{y1}_{country}.nc")
     balance.to_netcdf(os.path.join(out_dir, name))
     if verbose:
@@ -1287,7 +1935,8 @@ def write_forecast_balance(balance, out_dir, method, init_month, country,
 
 def run_forecast_spei(paths, country, init_month, method,
                       windows, years,
-                      lsm=None, verbose=True):
+                      lsm=None, verbose=True, box_specs=None,
+                      run_map=True, csv_path=None):
     """Forecast SPEI for one init month, over one or more lead windows.
 
     `windows` holds lead tuples: (1,) is the lead-1 SPEI, (1, 2, 3) is the
@@ -1297,33 +1946,113 @@ def run_forecast_spei(paths, country, init_month, method,
     The `number` axis is preserved throughout: each of the 25 members is fitted
     and transformed independently and keeps its own SPEI series.
 
+    `run_map` writes the whole-grid forecast SPEI; `box_specs` is the list
+    of boxes to write, as set in the main script. Between them they are the
+    domain option.
+
     Returns {window_tuple: filename}.
     """
     out_dir = paths["forecast_root"] + f"init_{init_month:02d}/SPEI/"
     os.makedirs(out_dir, exist_ok=True)
 
-    neg = sorted({int(l) for w in windows for l in w if int(l) < 0})
-    leads = None
-    if neg:
-        shift = _crosses_year(init_month, neg)
+    boxes = _resolve_box_specs(box_specs)
+    written = {}
+
+    # EVERY WINDOW READS ITS OWN INIT YEARS.
+    #
+    # Each group is built from its own leads, so the file family, the
+    # `init_year` list and the month the window verifies against all come
+    # from that group alone. A group whose negative lead reaches into the
+    # previous year reads the shifted {y0+1}-{y1+1} family; a group that
+    # stays inside the init year reads the plain one. The two then carry
+    # different year lists, which is the point.
+    #
+    # The cost is that the monthly balance is built once per distinct
+    # (shift, lead set) rather than once for the init month. Groups that
+    # share a shift are the common case and could be cached, but the
+    # monthly file reads are the cheap part next to the ET0.
+    # Build each window's balance, but only ONCE per distinct
+    # (shift, lead set). Two windows asking for the same leads from the
+    # same family get the same balance back rather than re-reading the
+    # monthly files and redoing the ET0.
+    # A box run writes NO map values. `run_map` is False for DOMAIN="box",
+    # so the whole-grid SPEI and its balance are not produced; the box
+    # branch below is the only writer.
+    #
+    # ONE BALANCE PER WINDOW, not one merged file: `init_year` differs
+    # between windows -- a group that reaches into the previous year
+    # carries the shifted years, one that does not carries the plain ones
+    # -- and a single axis cannot hold both. Each window's balance is
+    # saved beside its own SPEI, named with that window's leads and years,
+    # so the file and its axis always agree.
+    #
+    # The cache key is (shift, LEADS) without the family, so two windows
+    # asking for the same leads reuse one computation even when they
+    # differ in nothing else.
+    built = {}
+
+    def balance_for(key, leads_w, shift):
+        """The monthly balance for one window, computed once per key.
+
+        `key` is (shift, leads-asked-for). Windows that share a key share
+        the balance, so the monthly file reads and the ET0 happen once
+        rather than once per window. The stored balance is the whole
+        monthly series for every lead in the file, not a per-window slice,
+        so it can serve any window on the same family.
+        """
+        if key in built:
+            if verbose:
+                print(f"[fcst] leads {leads_w}: reusing the monthly balance "
+                      f"already built for {key[1]}", flush=True)
+            return built[key]
         with xr.open_dataset(forecast_monthly_file(
                 paths["forecast_root"], "precip", init_month,
                 country, _shift_years(years, shift))) as ds:
-            leads = neg + [int(l) for l in ds["lead"].values]
-
-    balance = forecast_balance_monthly(
-        paths["forecast_root"], country, init_month, method,
-        years=years, leads=leads, lsm=lsm, verbose=verbose, paths=paths)
-
-    # The full monthly balance, written once for the init month rather than
-    # once per window.
-    written = {"balance": write_forecast_balance(
-        balance, out_dir, method, init_month, country,
-        years=years, verbose=verbose)}
+            file_leads = [int(l) for l in ds["lead"].values]
+        neg = [l for l in leads_w if l < 0]
+        leads = neg + file_leads if neg else None
+        bal = forecast_balance_monthly(
+            paths["forecast_root"], country, init_month, method,
+            years=years, leads=leads, lsm=lsm, verbose=verbose, paths=paths)
+        built[key] = bal
+        return bal
 
     for window in windows:
-        written[window] = write_spei_forecast(
+        leads_w = sorted(int(l) for l in window)
+        shift = _crosses_year(init_month, leads_w)
+        win_years = _shift_years(years, shift)
+
+        # Keyed on the shift and the leads this window asks for, so a
+        # repeat of either reuses the monthly balance built before.
+        key = (shift, tuple(leads_w))
+        balance = balance_for(key, leads_w, shift)
+
+        if verbose:
+            print(f"[fcst] leads {leads_w}: "
+                  f"{'shifted' if shift else 'plain'} family "
+                  f"{win_years[0]}-{win_years[1]}, "
+                  f"init_year {int(balance['init_year'].values[0])}-"
+                  f"{int(balance['init_year'].values[-1])}", flush=True)
+
+        # This window's own balance, written with THIS window's years.
+        # Written for every window whatever the domain: it is the monthly
+        # water balance the SPEI was built from, not a map value, so a box
+        # run wants it too. Named with that window's leads and years, so
+        # the file and its `init_year` axis always agree.
+        written[("balance", window)] = write_forecast_balance(
             balance, out_dir, method, init_month, country,
-            years=years, lead_index=list(window), verbose=verbose)
+            years=win_years, verbose=verbose)
+
+        if run_map:
+            written[window] = write_spei_forecast(
+                balance, out_dir, method, init_month, country,
+                years=win_years, lead_index=leads_w, verbose=verbose)
+
+        for box in boxes:
+            written[("box", box["name"], window)] = box_spei_forecast(
+                balance, out_dir, method, init_month, country,
+                years=win_years, lead_index=leads_w,
+                csv_path=csv_path, verbose=verbose, box_spec=box)
+
     return written
 

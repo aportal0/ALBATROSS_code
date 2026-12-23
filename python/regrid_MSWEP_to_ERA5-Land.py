@@ -19,7 +19,7 @@ dir_out   = dir_mswep + "regridded_ERA5-Land/"
 country = "Madagascar"
 weights_file = os.path.join(dir_out, f"weights_mswep_to_era5land_{country.lower()}.nc")
 
-years = range(1992, 1992 + 1)
+years = range(2026, 2026 + 1)
 
 os.makedirs(dir_out, exist_ok=True)
 

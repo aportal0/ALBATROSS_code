@@ -65,7 +65,7 @@ INIT_MONTH = int(os.environ.get("INIT_MONTH", 2))
 INIT_YEAR    = 1993        # first init year in the file
 INIT_END_YEAR = 2025       # last init year in the file
 LEADS        = (0, 1, 2)   # zero-based lead positions -> Nov, Dec, Jan
-LEAD_OFFSET  = -1           # lead n = init + n months  -> lead 1 = November
+LEAD_OFFSET  = 1           # lead n = init + n months  -> lead 1 = November
 LEAD_STR = "".join(str(L + LEAD_OFFSET) for L in LEADS)
 
 DIR_FCST = f"/ec/res4/scratch/ecme4047/C3S_seasonal/ecmwf51/monthly/init_{INIT_MONTH:02d}/SPEI/"
@@ -75,24 +75,27 @@ DIR_OBS = "/ec/res4/scratch/ecme4047/ERA5-Land/SPEI/monthly/"
 # for an Oct init), which is init month + 3.
 VERIFY_MONTH_OFFSET = LEAD_OFFSET + LEADS[-1]
 FIRST_MONTH_OFFSET = LEAD_OFFSET + LEADS[0]
-if INIT_MONTH+VERIFY_MONTH_OFFSET>12 or INIT_MONTH+FIRST_MONTH_OFFSET<1:
-    PATH_OBS  = DIR_OBS + f"SPEI_{METHOD}_{len(LEADS)}m_1993-2026_{COUNTRY}.nc"
-    PATH_FCST = DIR_FCST +\
-            (f"SPEI_{METHOD}_lead{LEAD_STR}_init{INIT_MONTH:02d}_1994-2026_{COUNTRY}_"
-             "res_ERA5-Land_qdm_ERA5-Land_MSWEP.nc")
+if INIT_MONTH+VERIFY_MONTH_OFFSET>12:
+    YR_STR_OBS = "1993-2026"
+    YR_STR_FCST = "1993-2025"
+elif INIT_MONTH+FIRST_MONTH_OFFSET<1:
+    YR_STR_OBS = "1993-2026"
+    YR_STR_FCST = "1994-2026"
 else:
-    PATH_OBS  = DIR_OBS + f"SPEI_{METHOD}_{len(LEADS)}m_1993-2025_{COUNTRY}.nc"
-    PATH_FCST = DIR_FCST +\
-            (f"SPEI_{METHOD}_lead{LEAD_STR}_init{INIT_MONTH:02d}_1993-2025_{COUNTRY}_"
+    YR_STR_OBS = "1993-2025"
+    YR_STR_FCST = "1993-2025"
+PATH_OBS  = DIR_OBS + f"SPEI_{METHOD}_{len(LEADS)}m_{YR_STR_OBS}_{COUNTRY}.nc"
+PATH_FCST = DIR_FCST +\
+            (f"SPEI_{METHOD}_lead{LEAD_STR}_init{INIT_MONTH:02d}_{YR_STR_FCST}_{COUNTRY}_"
              "res_ERA5-Land_qdm_ERA5-Land_MSWEP.nc")
 
 # one output file per family
 PATH_OUT_DET = DIR_FCST + \
         (f"SPEI_{METHOD}_deterministic_scores_lead{LEAD_STR}_init{INIT_MONTH:02d}"
-         f"_1993-2025_{COUNTRY}.nc")
+         f"_{YR_STR_FCST}_{COUNTRY}.nc")
 PATH_OUT_PROB = DIR_FCST + \
         (f"SPEI_{METHOD}_probabilistic_scores_lead{LEAD_STR}_init{INIT_MONTH:02d}"
-         f"_1993-2025_{COUNTRY}.nc")
+         f"_{YR_STR_FCST}_{COUNTRY}.nc")
 
 # which families to compute
 RUN_DETERMINISTIC = True
@@ -104,6 +107,31 @@ WRITE_NC  = True           # gridded scores -> NetCDF
 # tercile breakpoints: the 1/3 and 2/3 quantiles of a standard normal.
 # SPEI is standardised, so these are fixed, not estimated from the sample.
 TERCILE_EDGES = (-0.4307272992954575, 0.4307272992954575)
+
+# ----------------------------------------------------------------------
+# DOMAIN
+# ----------------------------------------------------------------------
+# "map" -- score the gridded fields, per grid point (unchanged behaviour)
+# "box" -- score the LAND-BOX SERIES, which the SPEI driver already saved
+#          as one value per member per init year (forecast) and one value
+#          per month (obs). Nothing is averaged over the box here: the
+#          series IS the box value, and it is read from its own file.
+DOMAIN = "box"
+BOX_NAME = "Tamatave"
+
+if DOMAIN == "box":
+    PATH_FCST = DIR_FCST + (f"SPEI_{METHOD}_lead{LEAD_STR}_init{INIT_MONTH:02d}"
+                            f"_{YR_STR_FCST}_{COUNTRY}_{BOX_NAME}.nc")
+    PATH_OBS = DIR_OBS + (f"SPEI_{METHOD}_{len(LEADS)}m_"
+                          f"{YR_STR_OBS}_{COUNTRY}_{BOX_NAME}.nc")
+    PATH_OUT_DET = DIR_FCST + (
+        f"SPEI_{METHOD}_deterministic_scores_lead{LEAD_STR}"
+        f"_init{INIT_MONTH:02d}_{YR_STR_FCST}_{COUNTRY}_{BOX_NAME}.nc")
+    PATH_OUT_PROB = DIR_FCST + (
+        f"SPEI_{METHOD}_probabilistic_scores_lead{LEAD_STR}"
+        f"_init{INIT_MONTH:02d}_{YR_STR_FCST}_{COUNTRY}_{BOX_NAME}.nc")
+elif DOMAIN != "map":
+    raise ValueError('DOMAIN must be "map" or "box"')
 # ----------------------------------------------------------------------
 # LEAD / MONTH BOOKKEEPING
 # ----------------------------------------------------------------------
@@ -139,9 +167,15 @@ def deterministic_scores(f, o, dim="time"):
     f : (number, time, lat, lon)
     o : (time, lat, lon)
     """
+    # A gridded obs is reindexed onto the forecast's grid; a box series
+    # has no grid, so only the time axis is aligned.
+    reindex = {"time": f.time}
+    if "lat" in f.dims:
+        reindex["lat"] = f.lat
+        reindex["lon"] = f.lon
     o = (o.drop_vars(("step", "surface", "valid_time"), errors="ignore")
         .reset_coords(drop=True)
-        .reindex(time=f.time, lat=f.lat, lon=f.lon, method="nearest"))
+        .reindex(**reindex, method="nearest"))
     f = f.reset_coords(drop=True)
     fm = f.mean("number")
     err = fm - o                       # ensemble-mean error, per case
@@ -267,10 +301,14 @@ def brier_categories(probs, obs_cat):
 def tercile_probs(f):
     """Forecast probabilities of the three SPEI terciles.
 
-    f : (number, time, lat, lon)  ->  (3, time, lat, lon)
+    f : (number, time[, lat, lon])  ->  (3, time[, lat, lon])
+
+    The spatial dims are taken from the field, so a box series (no grid)
+    runs through the same code as a map.
     """
     lo, hi = TERCILE_EDGES
-    v = np.asarray(f.transpose("time", "number", "lat", "lon").values)
+    spatial = [d for d in ("lat", "lon") if d in f.dims]
+    v = np.asarray(f.transpose("time", "number", *spatial).values)
 
     p_below = (v < lo).mean(axis=1)
     p_above = (v > hi).mean(axis=1)
@@ -280,9 +318,13 @@ def tercile_probs(f):
 
 
 def tercile_index(o):
-    """Observed tercile category: 0 below, 1 normal, 2 above."""
+    """Observed tercile category: 0 below, 1 normal, 2 above.
+
+    o : (time[, lat, lon]) -- the spatial dims are taken from the field.
+    """
     lo, hi = TERCILE_EDGES
-    v = np.asarray(o.transpose("time", "lat", "lon").values)
+    spatial = [d for d in ("lat", "lon") if d in o.dims]
+    v = np.asarray(o.transpose("time", *spatial).values)
     return np.digitize(v, [lo, hi]).astype(float)
 
 
@@ -342,9 +384,15 @@ def probabilistic_scores(f, o):
     The reference for both skill scores is the POOLED HINDCAST ENSEMBLE
     (all members, all init years).
     """
-    fv = np.asarray(f.transpose("time", "number", "lat", "lon").values)
-    ov = np.asarray(o.transpose("time", "lat", "lon").values)
-    # fv : (time, member, lat, lon)   ov : (time, lat, lon)
+    # One value per case is a (1,) trailing axis when there is no grid,
+    # so the same code path runs for a map and for the box series.
+    spatial = [d for d in ("lat", "lon") if d in f.dims]
+    fv = np.asarray(f.transpose("time", "number", *spatial).values)
+    ov = np.asarray(o.transpose("time", *spatial).values)
+    # fv : (time, member[, lat, lon])   ov : (time[, lat, lon])
+    if not spatial:
+        fv = fv[..., None, None]
+        ov = ov[..., None, None]
 
     T, M, Y, X = fv.shape
     lo, hi = TERCILE_EDGES
@@ -374,9 +422,21 @@ def probabilistic_scores(f, o):
     crpss = 1.0 - _colmean(crps_fc) / _colmean(crps_ref)
 
     # ---- tercile RPS ----------------------------------------------------
-    probs = tercile_probs(f)                             # (3, T, lat, lon)
-    cat = tercile_index(o)                               # (T, lat, lon)
-    cat[~np.isfinite(ov)] = np.nan       # missing obs is not "below normal"
+    # Every array below carries the SAME trailing shape: ref_probs is
+    # (3, T, Y, X) because it was built from the padded fv, so the
+    # observation categories must be padded to (T, Y, X) to match. On a map
+    # Y, X come from the grid; for the box series they are the (1, 1) the
+    # CRPS calls above were given.
+    probs = tercile_probs(f)                  # (3, T[, lat, lon])
+    if not spatial:
+        probs = np.asarray(probs)[..., None, None]
+
+    cat = tercile_index(o)                    # (T[, lat, lon])
+    obs_v = np.asarray(o.transpose("time", *spatial).values)
+    cat = np.where(np.isfinite(obs_v), cat, np.nan)   # missing obs is not
+    if not spatial:                                   # "below normal"
+        cat = cat[..., None, None]
+
     rps_fc = rps_categories(probs, cat)
     rps_ref = rps_categories(ref_probs, cat)
 
@@ -388,25 +448,35 @@ def probabilistic_scores(f, o):
 
     bss = 1.0 - _colmean(bs_fc) / _colmean(bs_ref)
 
-    coords = {"lat": f.lat.values, "lon": f.lon.values}
-    d2 = ("lat", "lon")
+    coords, d2 = {}, ()
+    if "lat" in f.dims:
+        coords = {"lat": f.lat.values, "lon": f.lon.values}
+        d2 = ("lat", "lon")
+
+    def field(a):
+        """Wrap a score as a DataArray of the right shape.
+
+        On a map the score is (Y, X) and takes the lat/lon coords. For the
+        box series the arrays above were padded to (1, 1) so the CRPS calls
+        and the pooled reference would keep a spatial axis -- squeeze that
+        away here, so the box scores are true scalars with no dims.
+        """
+        a = np.asarray(a, dtype=float)
+        if not spatial:
+            a = a.squeeze()
+        return xr.DataArray(a, coords=coords, dims=d2)
 
     return xr.Dataset({
-        "crps":  xr.DataArray(_colmean(crps_fc), coords=coords, dims=d2),
-        "crpss": xr.DataArray(crpss, coords=coords, dims=d2),
-        "rps":   xr.DataArray(np.nanmean(rps_fc, axis=0),
-                              coords=coords, dims=d2),
-        "rpss":  xr.DataArray(rpss, coords=coords, dims=d2),
-        "bs":    xr.DataArray(_colmean(bs_fc), coords=coords, dims=d2),
-        "bss":   xr.DataArray(bss, coords=coords, dims=d2),
-        "rank_hist_flatness": xr.DataArray(rank_flatness(fv, ov),
-                                           coords=coords, dims=d2),
-        "p_below":  xr.DataArray(np.nanmean(probs[0], axis=0),
-                                 coords=coords, dims=d2),
-        "p_normal": xr.DataArray(np.nanmean(probs[1], axis=0),
-                                 coords=coords, dims=d2),
-        "p_above":  xr.DataArray(np.nanmean(probs[2], axis=0),
-                                 coords=coords, dims=d2),
+        "crps": field(_colmean(crps_fc)),
+        "crpss": field(crpss),
+        "rps": field(np.nanmean(rps_fc, axis=0)),
+        "rpss": field(rpss),
+        "bs": field(_colmean(bs_fc)),
+        "bss": field(bss),
+        "rank_hist_flatness": field(rank_flatness(fv, ov)),
+        "p_below": field(np.nanmean(probs[0], axis=0)),
+        "p_normal": field(np.nanmean(probs[1], axis=0)),
+        "p_above": field(np.nanmean(probs[2], axis=0)),
     })
 
 
@@ -455,12 +525,15 @@ def build_output_det(sc, usable, n_eff, r_crit, ratio):
             out[name].attrs.update(long_name=long_name, units=units)
             out[name].attrs["_FillValue"] = np.float32(np.nan)
 
-    out["lat"].attrs.update(units="degrees_north", standard_name="latitude",
-                            axis="Y")
-    out["lon"].attrs.update(units="degrees_east", standard_name="longitude",
-                            axis="X")
+    for dim, units, std, axis in (("lat", "degrees_north", "latitude", "Y"),
+                                  ("lon", "degrees_east", "longitude", "X")):
+        if dim in out.coords:
+            out[dim].attrs.update(units=units, standard_name=std, axis=axis)
     out.attrs.update(
-        title="Deterministic SPEI forecast skill scores",
+        domain=DOMAIN,
+        box_name=(BOX_NAME if DOMAIN == "box" else "whole grid"),
+        title=("Deterministic SPEI forecast skill scores"
+               + (" (land box)" if DOMAIN == "box" else "")),
         forecast=PATH_FCST,
         observation=PATH_OBS,
         init_month=f"{INIT_MONTH:02d}",
@@ -508,12 +581,15 @@ def build_output_prob(ps, usable, n_eff):
             out[name].attrs.update(long_name=long_name, units=units)
             out[name].attrs["_FillValue"] = np.float32(np.nan)
 
-    out["lat"].attrs.update(units="degrees_north", standard_name="latitude",
-                            axis="Y")
-    out["lon"].attrs.update(units="degrees_east", standard_name="longitude",
-                            axis="X")
+    for dim, units, std, axis in (("lat", "degrees_north", "latitude", "Y"),
+                                  ("lon", "degrees_east", "longitude", "X")):
+        if dim in out.coords:
+            out[dim].attrs.update(units=units, standard_name=std, axis=axis)
     out.attrs.update(
-        title="Probabilistic SPEI forecast skill scores",
+        domain=DOMAIN,
+        box_name=(BOX_NAME if DOMAIN == "box" else "whole grid"),
+        title=("Probabilistic SPEI forecast skill scores"
+               + (" (land box)" if DOMAIN == "box" else "")),
         forecast=PATH_FCST,
         observation=PATH_OBS,
         init_month=f"{INIT_MONTH:02d}",
@@ -575,10 +651,17 @@ def prepare_inputs():
     tgt = np.array([verify_month(y) for y in usable])
 
     f = fcst.isel(init_year=idx).assign_coords(time=("init_year", tgt))
-    f = f.swap_dims({"init_year": "time"}).transpose(
-        "number", "time", "lat", "lon")
+    f = f.swap_dims({"init_year": "time"})
+    o = obs.sel(time=tgt)
 
-    o = obs.sel(time=tgt).transpose("time", "lat", "lon")
+    # The box files are pure series: (number, time) and (time). The map
+    # files carry (lat, lon) and are transposed to match their layout.
+    if DOMAIN == "box":
+        f = f.transpose("number", "time")
+        o = o.transpose("time")
+    else:
+        f = f.transpose("number", "time", "lat", "lon")
+        o = o.transpose("time", "lat", "lon")
 
     # the observation month actually pulled, as a guard against a silent
     # calendar misalignment
@@ -587,22 +670,40 @@ def prepare_inputs():
     print(f"obs months pulled, first/last: {got[0]} / {got[-1]}"
           f"  {'OK' if np.array_equal(got, want) else 'MISMATCH'}")
 
+    where = ("on the land-box series" if DOMAIN == "box"
+             else f"on {f.sizes['lat']}x{f.sizes['lon']} grid")
     print(f"\nscoring {f.sizes['time']} init years x {f.sizes['number']} members"
-          f" on {f.sizes['lat']}x{f.sizes['lon']} grid")
+          f" {where}")
     print(f"forecast NaN fraction: {float(np.isnan(f.values).mean()):.4f}")
 
     return f, o, usable
+
+
+def _grid_mean(da):
+    """Mean over the grid on a map; the value itself for the box series."""
+    dims = [d for d in ("lat", "lon") if d in da.dims]
+    return da.mean(dims) if dims else da
 
 
 def report_deterministic(sc, ratio, n_eff, r_crit):
     """Print the deterministic summary tables."""
     keys = ["eme", "rmse", "mae", "corr", "rho", "spread"]
     print("\n=== Domain-mean deterministic scores ===")
-    summary = sc[keys].mean(["lat", "lon"]).to_pandas()
-    summary["spread/rmse"] = float(ratio.mean(["lat", "lon"]))
-    summary["rmse/1.0 (no-skill ref)"] = float(
-        sc["rmse"].mean(["lat", "lon"]))
+    summary = _grid_mean(sc[keys]).to_pandas()
+    summary["spread/rmse"] = float(_grid_mean(ratio))
+    summary["rmse/1.0 (no-skill ref)"] = float(_grid_mean(sc["rmse"]))
     print(summary.round(3).to_string())
+
+    if DOMAIN == "box":
+        print(f"\nn_cases = {n_eff}; critical r at p=0.05 (two-sided) "
+              f"= {r_crit:.3f}")
+        print(f"corr = {float(sc['corr']):+.3f}  "
+              f"{'> r_crit' if float(sc['corr']) > r_crit else '<= r_crit'}")
+        rmse_mean = float(sc["rmse"])
+        print(f"\nRMSE = {rmse_mean:.3f} -> "
+              f"{'better' if rmse_mean < 1 else 'worse'} than the no-skill "
+              f"reference of 1.0 for a standardised index")
+        return
 
     print(f"\n=== Spatial distribution (n_points = {sc['corr'].size}) ===")
     for name in ("corr", "rho"):
@@ -619,7 +720,7 @@ def report_deterministic(sc, ratio, n_eff, r_crit):
     print(f"\nn_cases = {n_eff}; critical r at p=0.05 (two-sided) = {r_crit:.3f}")
     print(f"fraction of points with corr > r_crit : {frac_sig:.3f}")
 
-    rmse_mean = float(sc["rmse"].mean(["lat", "lon"]))
+    rmse_mean = float(_grid_mean(sc["rmse"]))
     print(f"\nmean RMSE = {rmse_mean:.3f} -> "
           f"{'better' if rmse_mean < 1 else 'worse'} than the no-skill "
           f"reference of 1.0 for a standardised index")
@@ -627,10 +728,17 @@ def report_deterministic(sc, ratio, n_eff, r_crit):
 
 def report_probabilistic(ps):
     """Print the probabilistic summary table."""
-    pkeys = ["crps", "crpss", "rps", "rpss", "bs", "bss",
-             "rank_hist_flatness"]
+    pkeys = [k for k in ("crps", "crpss", "rps", "rpss", "bs", "bss",
+                         "rank_hist_flatness") if k in ps.data_vars]
     print("\n=== Domain-mean probabilistic scores ===")
-    print(ps[pkeys].mean(["lat", "lon"]).to_pandas().round(3).to_string())
+    print(_grid_mean(ps[pkeys]).to_pandas().round(3).to_string())
+
+    if DOMAIN == "box":
+        print("\nskill > 0 at the box point:")
+        for k in ("crpss", "rpss", "bss"):
+            if k in ps:
+                print(f"  {k:<5} : {'yes' if float(ps[k]) > 0 else 'no'}")
+        return
 
     print("\nskill > 0 at this fraction of grid points:")
     for k in ("crpss", "rpss", "bss"):

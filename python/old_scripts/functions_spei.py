@@ -7,7 +7,7 @@ from scipy.stats import norm
 import os
 from multiprocessing import Pool
 import socket
-
+import glob
 
 # ---------------------------------------------------------------- utilities
 def get_scratch_path():
@@ -141,7 +141,7 @@ def hargreaves_modified(ds, Ra=None, tmin_var='tmin', tmax_var='tmax',
     Uses the precipitation-corrected temperature range,
         Td_adj = (Tmax - Tmin) - 0.0123 * P,
     floored at zero, with coefficients 0.0013 and 0.76 and the +17.0 offset.
-    Requires tmin, tmax and precip in `ds` (units: degC and mm/day).
+    Requires tmin, tmax and precip in `ds` (units: degC and mm/month).
     Ra is (T, L) in MJ m-2 day-1 via `_ra_dataarray`; 0.408 converts to
     mm/day equivalent.
     """
@@ -494,6 +494,10 @@ ET0_FUNCS = {
     "Hargreaves": "hargreaves",
     "Mod-Hargreaves": "hargreaves_modified",
 }
+FORECAST_VARS = {
+        "tmin": ["mn2t24","ERA5-Land"],
+        "tmax": ["mx2t24","ERA5-Land"],
+        "precip": ["tp","MSWEP"]}
 
 
 def resolve_paths(country, scratch_root=None):
@@ -508,16 +512,17 @@ def resolve_paths(country, scratch_root=None):
             "get_scratch_path() returned None: this hostname is not "
             "recognised. Pass scratch_root explicitly or run on the cluster."
         )
-    root = f"{d}MSWEP/MSWEP_V316_test/Past/"
+    root = f"{d}MSWEP/MSWEP_V316_test/"
     return {
         "t2m": f"{d}ERA5-Land/t2m/monthly/",
-        "mswep": f"{root}Monthly/",
+        "mswep": [f"{root}Past/Monthly/", f"{root}NRT/Monthly/"],
         "et0": f"{d}ERA5-Land/ET0/monthly/",
-        "precip": f"{root}Monthly/regridded_ERA5-Land/",
+        "precip": f"{root}Past/Monthly/regridded_ERA5-Land/",
         "spei": f"{d}ERA5-Land/SPEI/monthly/",
-        "weights": f"{root}Daily/regridded_ERA5-Land/"
+        "weights": f"{root}Past/Daily/regridded_ERA5-Land/"
                    f"weights_mswep_to_era5land_{country}.nc",
         "mask": f"{d}ERA5-Land/land_mask_ERA5-Land.nc",
+        "forecast_root": f"{d}C3S_seasonal/ecmwf51/monthly/",
     }
 
 
@@ -591,19 +596,25 @@ def build_et0_and_precip(paths, country, years, methods,
     ET0 is returned in mm/day (as the functions above produce it); precip as
     mm/month. Dims are time/lat/lon throughout.
 
-    Precip is regridded to the ERA5-Land grid of the first year, and the
-    regridder is rebuilt whenever a year's source grid differs, rather than
-    silently applying mismatched weights.
+    Precip arrives as one file per month (12 files per year); the twelve are
+    opened together with open_mfdataset, so each year is one continuous
+    time series comparable to the temperature files. Precip is regridded to
+    the ERA5-Land grid of the first year, and the regridder is rebuilt
+    whenever a year's source grid differs, rather than silently applying
+    mismatched weights.
     """
     box = boxes_african_countries(country)
     y0, y1 = years
     years_iter = range(y0, y1 + 1)
 
+    # Target grid: the ERA5-Land grid of the first year. Rename on the
+    # Dataset, then select "t2m" -- indexing a DataArray by a variable name
+    # fails, because [...] on a DataArray only reaches the coords.
     with xr.open_dataset(f"{paths['t2m']}t2m_maximum_monthly_{y0}.nc",
                          chunks={"valid_time": 12}) as ds_t:
         target = standardize_dims(
-            subset_box(ds_t["t2m"].rename({"valid_time": "time"}), box)
-        )
+            subset_box(ds_t.rename({"valid_time": "time"}), box))["t2m"]
+    target = target.load()  # the file handle closes before get_regridder runs
 
     regridder = None
     regridder_shape = None
@@ -612,12 +623,19 @@ def build_et0_and_precip(paths, country, years, methods,
     precip_parts = []
 
     for year in years_iter:
+        # The twelve monthly MSWEP files of this year, opened as one dataset.
+        precip_paths = sorted([
+            file for i in range(2) 
+            for file in glob.glob(f"{paths['mswep'][i]}{year}*.nc")
+            ])
+        n_chunks = len(precip_paths)
+
         with xr.open_dataset(f"{paths['t2m']}t2m_minimum_monthly_{year}.nc",
-                             chunks={"valid_time": 12}) as ds_tmin, \
+                             chunks={"valid_time": n_chunks}) as ds_tmin, \
              xr.open_dataset(f"{paths['t2m']}t2m_maximum_monthly_{year}.nc",
-                             chunks={"valid_time": 12}) as ds_tmax, \
-             xr.open_dataset(f"{paths['mswep']}{year}.nc",
-                             chunks={"time": 12}) as ds_p:
+                             chunks={"valid_time": n_chunks}) as ds_tmax, \
+             xr.open_mfdataset(precip_paths, combine="by_coords",
+                               chunks={"time": n_chunks}) as ds_p:
 
             tmin = to_celsius(ds_tmin["t2m"], ds_tmin["t2m"])
             tmax = to_celsius(ds_tmax["t2m"], ds_tmin["t2m"])  # same units
@@ -643,15 +661,8 @@ def build_et0_and_precip(paths, country, years, methods,
             tmin_m = tmin_c.resample(time="1MS").mean()
             tmax_m = tmax_c.resample(time="1MS").mean()
 
-            # mm/day equivalent of the monthly total: hargreaves_modified
-            # needs it for its 0.0123 * P correction. Feeding the monthly
-            # total instead biases ET0 (about 13% for a tropical month).
-            n_days = xr.DataArray(tmin_m["time"].dt.days_in_month,
-                                  coords={"time": tmin_m["time"]}, dims=["time"])
-            precip_day = (precip_c / n_days).transpose("time", "lat", "lon")
-
             ds_monthly = xr.Dataset({"tmin": tmin_m, "tmax": tmax_m,
-                                     "precip": precip_day})
+                                     "precip": precip_c})
             Ra = _ra_dataarray(ds_monthly)
 
             for method in methods:
@@ -727,5 +738,592 @@ def write_spei(balance, out_dir, method, years, scales, country,
 
     balance.to_netcdf(os.path.join(
         out_dir, f"water-balance_{method}_monthly_{y0}-{y1}_{country}.nc"))
+    return written
+
+
+def forecast_monthly_file(root, kind, init_month, country, years):
+    """Path to the merged monthly forecast file from monthly_mean.py.
+
+    `years` is the span in the filename, so pass the shifted span (see
+    `_shift_years`) when the window runs through a year end.
+    """
+    var, calib = FORECAST_VARS[kind]
+    y0, y1 = years
+    name = (f"{var}_monthly_lead0-3_init{init_month:02d}_{y0}-{y1}_"
+            f"{country}_res_ERA5-Land_qdm_{calib}.nc")
+    return f"{root}/init_{init_month:02d}/{var}/{name}"
+
+
+def open_monthly_forecast(root, kind, init_month, country, years,
+                          months=None):
+    """Open the merged monthly forecast file for one init month.
+
+    Returns a DataArray with dims (lead, number, init_year, lat, lon). Raises
+    FileNotFoundError naming the init month when the file is absent.
+    """
+    var = FORECAST_VARS[kind][0]
+    array = f"{var}_qdm"
+
+    path = forecast_monthly_file(root, kind, init_month, country, years)
+    if not os.path.exists(path):
+        raise FileNotFoundError(
+            f"monthly forecast file missing: {path}\n"
+            f"(init_month={init_month}, kind={kind}; run monthly_mean.py "
+            f"for variable '{var}' first)"
+        )
+
+    with xr.open_dataset(path) as ds:
+        ds = standardize_dims(ds)
+        if array not in ds:
+            raise KeyError(
+                f"{os.path.basename(path)} has no '{array}'; "
+                f"found {list(ds.data_vars)}"
+            )
+        da = ds[array].load()
+        units = da.attrs.get("units")
+
+    # `init_year` is the integer hindcast year, `number` the ensemble member.
+    # `number` is kept as-is: it is the name in the source files, so keeping
+    # it means the SPEI output carries the same coordinate as the input.
+    if "init_year" not in da.dims and "init_year" in da.coords:
+        da = da.swap_dims({da["init_year"].dims[0]: "init_year"})
+    if "number" not in da.dims:
+        raise ValueError(
+            f"{os.path.basename(path)} has no 'number' dimension; "
+            f"found {list(da.dims)}"
+        )
+    da.attrs["units"] = units
+    return da.transpose("lead", "number", "init_year", "lat", "lon")
+
+
+def resolve_target_months(init_month, leads):
+    """Calendar month of each lead (lead 0 = init month), wrapped into 1..12."""
+    return {int(l): (init_month + int(l) - 1) % 12 + 1 for l in leads}
+
+
+def _shift_years(years, shifted):
+    """The {y0}-{y1} span used for the shifted (season) forecast family.
+
+    With a negative lead the window runs through a year end, so the January
+    and February of the season come from the NEXT init year's run and the
+    files must be the {y0+1}-{y1+1} family.
+    """
+    y0, y1 = years
+    return (y0 + 1, y1 + 1) if shifted else (y0, y1)
+
+def _crosses_year(init_month, leads):
+    """True when a lead's target month falls in the year BEFORE the init.
+
+    Init 01 with lead -1 -> December of the previous year -> True.
+    Init 03 with lead -1 -> February of the same year      -> False.
+    """
+    return any(init_month - 1 + int(l) < 0 for l in (leads or []))
+
+
+def _lead_year(init_month, lead, init_year, leads=None):
+    """Calendar year of a lead's target month, for the run labelled
+    `init_year`. With the shifted family and init 01, leads (-1, 0, 1)
+    give Dec 1993, Jan 1994, Feb 1994; with init 03 they give Feb, Mar,
+    Apr of the same year.
+    """
+    return int(init_year) + (init_month - 1 + int(lead)) // 12
+
+
+def load_obs_monthly(paths, country, kind, years_needed, template):
+    """Observed monthly series (time, lat, lon) on the forecast grid.
+
+    tmin/tmax: ERA5-Land monthly files in paths['t2m'], monthly mean, degC.
+    precip:    the cached multi-year MSWEP file in paths['precip']
+               (precip_monthly_<y0>-<y1>_<country>.nc, mm/month), written by
+               the observation branch.
+    Months not covered by the obs files come back as NaN.
+    """
+    box = boxes_african_countries(country)
+
+    if kind in ("tmin", "tmax"):
+        tag = "minimum" if kind == "tmin" else "maximum"
+        parts = []
+        for y in sorted(set(years_needed)):
+            f = f"{paths['t2m']}t2m_{tag}_monthly_{y}.nc"
+            if not os.path.exists(f):
+                print(f"[obs] WARNING missing {f}; year {y} -> NaN", flush=True)
+                continue
+            with xr.open_dataset(f) as ds:
+                da = standardize_latlon(subset_box(standardize_dims(ds), box)["t2m"])
+                da = to_celsius(da, da).resample(time="1MS").mean().load()
+            parts.append(da)
+        if not parts:
+            raise FileNotFoundError(f"no obs {kind} files for years {years_needed}")
+        obs = xr.concat(parts, dim="time")
+    elif kind == "precip":
+        files = sorted(glob.glob(
+            os.path.join(paths["precip"], f"precip_monthly_*_{country}.nc")))
+        if not files:
+            raise FileNotFoundError(
+                f"no cached obs precip in {paths['precip']}; run with "
+                f"RUN_OBS=True once to create precip_monthly_<y0>-<y1>_{country}.nc")
+        with xr.open_dataarray(files[-1]) as da:
+            obs = standardize_latlon(standardize_dims(da.to_dataset())
+                                     [da.name]).load()
+        obs["time"] = obs["time"].dt.floor("D") - pd.to_timedelta(
+            obs["time"].dt.day - 1, unit="D")          # month start
+    else:
+        raise ValueError(kind)
+
+    # same 0.1° grid: nearest-point cut, then adopt the forecast coords exactly
+    obs = obs.sel(lat=template["lat"].values, lon=template["lon"].values,
+                  method="nearest", tolerance=1e-3)
+    return obs.assign_coords(lat=template["lat"].values,
+                             lon=template["lon"].values)
+
+
+def _obs_leads(obs, leads, lead_month, init_month, fc, all_leads=None):
+    """Observed values for negative leads, shaped like the forecast:
+    (lead, number, init_year, lat, lon), broadcast over members."""
+    all_leads = leads if all_leads is None else all_leads
+    out = []
+    for l in leads:
+        dates = pd.to_datetime([
+            f"{_lead_year(init_month, l, y, all_leads)}-{lead_month[l]:02d}-01"
+            for y in fc["init_year"].values])
+        v = obs.reindex(time=dates)                     # NaN where not covered
+        v = (v.rename(time="init_year")
+              .assign_coords(init_year=fc["init_year"].values))
+        out.append(v.expand_dims(lead=[l]))
+    obs_l = xr.concat(out, dim="lead")
+    obs_l = obs_l.expand_dims(number=fc["number"].values)
+    return obs_l.transpose("lead", "number", "init_year", "lat", "lon")
+
+
+def forecast_balance_monthly(root, country, init_month, method,
+                             years=(1993, 2025), leads=None,
+                             drop_first_month=False, lsm=None,
+                             verbose=True, paths=None):
+    """Forecast water balance P - ET0, per member, from monthly forecasts.
+
+    Returns (lead, number, init_year, lat, lon) in mm/month. The leads are
+    read from the file (0..3 for the obs-filled files). Lead 0 is the init
+    month, already completed with observations by monthly_mean.py.
+
+    When the window holds a negative lead it is a SEASON window: it runs
+    through a year end, so the forecast files are opened from the shifted
+    {y0+1}-{y1+1} family, while the months before the init month come from
+    the observations. The file's own `init_year` already labels the season
+    year and is used as read. Init 01 with leads (-1, 0, 1) and the shifted
+    run labelled 1994 reads Dec 1993 (obs), Jan 1994, Feb 1994.
+    """
+    want_shift = _crosses_year(init_month, leads)
+    span = _shift_years(years, want_shift)
+    if verbose and want_shift:
+        print(f"[fcst] season window: forecast files {span[0]}-{span[1]}",
+              flush=True)
+
+    tp = open_monthly_forecast(root, "precip", init_month, country, span)
+    mx = open_monthly_forecast(root, "tmax", init_month, country, span)
+    mn = open_monthly_forecast(root, "tmin", init_month, country, span)
+
+    # all three variables must carry the same leads
+    file_leads = [int(l) for l in tp["lead"].values]
+    for name, da in (("tmax", mx), ("tmin", mn)):
+        if [int(l) for l in da["lead"].values] != file_leads:
+            raise ValueError(f"{name} leads {list(da['lead'].values)} "
+                             f"differ from precip leads {file_leads}")
+
+    if leads is None:
+        leads = file_leads
+    leads = sorted(int(l) for l in leads)
+    if drop_first_month:
+        leads = [l for l in leads if l != min(file_leads)]
+        if verbose:
+            print(f"[fcst] dropped lead {min(file_leads)}; kept {leads}")
+
+    obs_leads = [l for l in leads if l < 0]
+    fc_leads = [l for l in leads if l >= 0]
+    missing = [l for l in fc_leads if l not in file_leads]
+    if missing:
+        raise ValueError(f"leads {missing} not in file; available {file_leads}")
+
+    tp, mx, mn = (da.sel(lead=fc_leads) for da in (tp, mx, mn))
+
+    # C3S temperatures are Kelvin.
+    mx = to_celsius(mx, mx)
+    mn = to_celsius(mn, mn)
+
+    lead_month = resolve_target_months(init_month, leads)
+
+    if obs_leads:
+        if paths is None:
+            raise ValueError("negative leads need `paths` for the obs files")
+        yrs = [_lead_year(init_month, l, y, leads)
+               for l in obs_leads for y in tp["init_year"].values]
+        snap = lambda d: d.assign_coords(lat=np.round(d["lat"].values, 3),
+                                         lon=np.round(d["lon"].values, 3))
+        tp, mx, mn = snap(tp), snap(mx), snap(mn)
+        filled = []
+        for kind, fc in (("precip", tp), ("tmax", mx), ("tmin", mn)):
+            obs = load_obs_monthly(paths, country, kind, yrs, fc)
+            ob = _obs_leads(obs, obs_leads, lead_month, init_month, fc,
+                            all_leads=leads)
+            ob.attrs = fc.attrs
+            filled.append(xr.concat([ob, fc], dim="lead",
+                                    join="exact").sortby("lead"))
+        tp, mx, mn = filled
+        if verbose:
+            n_nan = int(tp.sel(lead=obs_leads).isel(number=0)
+                          .isnull().all(("lat", "lon")).sum())
+            print(f"[fcst] leads {obs_leads} filled from obs "
+                  f"({n_nan} lead-year slices with no obs data)", flush=True)
+
+    lead_month = resolve_target_months(init_month, leads)
+    if verbose:
+        print(f"[fcst] init {init_month:02d}: lead -> month {lead_month}")
+
+    # Days in each lead's target month, in that month's own calendar year
+    years_da = tp["init_year"]
+    n_days = xr.DataArray(
+        [[_days_in_month(lead_month[l], _lead_year(init_month, l, y, leads))
+          for y in years_da.values] for l in leads],
+        dims=("lead", "init_year"),
+        coords={"lead": tp["lead"], "init_year": years_da},
+    )
+    ds = xr.Dataset({"tmin": mn, "tmax": mx, "precip": tp})
+
+    Ra = _ra_lead_year(ds, lead_month)
+
+    if method == "Hargreaves":
+        et0 = hargreaves(ds, Ra=Ra)
+    elif method == "Mod-Hargreaves":
+        et0 = hargreaves_modified(ds, Ra=Ra)
+    else:
+        raise ValueError(f"unknown method: {method}")
+
+    pet = (et0 * n_days).rename("pet")
+    pet.attrs["units"] = "mm/month"
+
+    precip, pet = xr.align(tp.rename("precip"), pet, join="exact")
+    balance = (precip - pet).rename("balance")
+    balance.attrs.update(units="mm/month",
+                         long_name="forecast climatic water balance (P - ET0)",
+                         leads=list(leads))
+
+    if lsm is not None:
+        balance = balance.where(lsm > 0.5)
+    return balance
+
+
+def _days_in_month(month, year):
+    """Days in a calendar month, leap years included."""
+    return calendar.monthrange(year, month)[1]
+
+
+def _ra_lead_year(ds, lead_month):
+    """Ra (MJ m-2 d-1) for every (lead, init_year, lat) in `ds`.
+
+    The monthly file has no datetime axis, so each lead's target month and
+    each hindcast year are combined into the day-of-year range over which the
+    daily mean Ra is taken.
+    """
+    lat = ds["lat"].values
+    lat_rad = np.radians(lat)
+    leads = list(ds["lead"].values)
+    years = list(ds["init_year"].values)
+
+    out = np.empty((len(leads), len(years), len(lat)), dtype=float)
+    for i, l in enumerate(leads):
+        m = lead_month[l]
+        for j, y in enumerate(years):
+            n_days = _days_in_month(m, int(y))
+            first_doy = (sum(_days_in_month(mm, int(y)) for mm in range(1, m))
+                         + 1)
+            doys = np.arange(first_doy, first_doy + n_days)
+            out[i, j] = _ra_daily(lat_rad, doys).mean(axis=0)
+
+    return xr.DataArray(
+        out, dims=("lead", "init_year", "lat"),
+        coords={"lead": ds["lead"], "init_year": ds["init_year"],
+                "lat": ds["lat"]},
+    )
+
+
+def _spei_window_1d(values, min_valid=8):
+    """SPEI for one window series (one value per hindcast year).
+
+    A single log-logistic fit over the whole series: the window already
+    samples one calendar month per year and carries no seasonal cycle to
+    remove.
+    """
+    vals = np.asarray(values, dtype=float)
+    good = np.isfinite(vals)
+    out = np.full(vals.shape, np.nan, dtype=float)
+    if good.sum() < min_valid:
+        return out
+
+    beta, loc, scale = _fit_loglogistic_pwm(vals[good])
+    if np.isnan(beta):
+        return out
+
+    probs = _loglogistic_cdf(vals[good], beta, loc, scale)
+    out[good] = norm.ppf(probs)
+    return out
+
+
+def _spei_window_worker(args):
+    """Multiprocessing entry point for `_spei_window_1d`."""
+    j, vals, min_valid = args
+    if np.isfinite(vals).sum() < min_valid:
+        return j, np.full(vals.shape, np.nan, dtype=np.float32)
+    return j, _spei_window_1d(vals, min_valid).astype(np.float32)
+
+
+def _spei_window_pooled(flat_values, n_mem, n_year, min_valid=8):
+    """SPEI for one grid point, fitted on the pooled member x year sample.
+
+    `flat_values` is member-major: index mi * n_year + yi. One log-logistic
+    is fitted on every finite value at this point, then each member's year
+    series is transformed with those shared parameters.
+
+    Returns (spei, params) where params is (beta, loc, scale), all-NaN when
+    the fit was skipped.
+    """
+    vals = np.asarray(flat_values, dtype=float)
+    out = np.full(vals.shape, np.nan, dtype=float)
+    nan3 = np.array([np.nan, np.nan, np.nan])
+
+    good = np.isfinite(vals)
+    if good.sum() < min_valid:
+        return out, nan3
+
+    beta, loc, scale = _fit_loglogistic_pwm(vals[good])
+    if np.isnan(beta):
+        return out, nan3
+
+    probs = _loglogistic_cdf(vals[good], beta, loc, scale)
+    out[good] = norm.ppf(probs)
+    return out, np.array([beta, loc, scale])
+
+
+def _spei_pooled_worker(args):
+    """Multiprocessing entry point for `_spei_window_pooled`."""
+    k, vals, min_valid, n_mem = args
+    n_year = vals.size // n_mem
+    nan3 = np.array([np.nan, np.nan, np.nan])
+    if np.isfinite(vals).sum() < min_valid:
+        return k, np.full((n_mem, n_year), np.nan, dtype=np.float32), nan3
+    res, par = _spei_window_pooled(vals, n_mem, n_year, min_valid)
+    return k, res.reshape(n_mem, n_year).astype(np.float32), par
+
+
+def compute_spei_forecast(balance, scale=None, lead_index=None,
+                          min_valid=8, n_workers=None, chunk_size=200):
+    """SPEI for a forecast window, fitted over all members at once.
+
+    `balance` carries dims (lead, number, init_year, lat, lon). The window is
+    accumulated over `lead_index` (default: all leads present).
+
+    This is deliberately not `compute_spei`. A forecast window is not a
+    continuous monthly series -- with init 10 dropped, here the
+    accumulation runs over `lead`, the only contiguous axis.
+
+    Returns (spei, params): a DataArray named 'SPEI' with dims
+    (number, init_year, lat, lon), and a Dataset carrying the fitted
+    log-logistic parameters (beta, loc, scale) per grid point.
+    """
+    if "lead" not in balance.dims:
+        raise ValueError("balance has no 'lead' dimension")
+
+    leads = list(balance["lead"].values)
+    if lead_index is None:
+        lead_index = leads
+    missing = [l for l in lead_index if l not in leads]
+    if missing:
+        raise ValueError(
+            f"requested leads {missing} not present; available: {leads}"
+        )
+    if scale is not None and len(lead_index) != scale:
+        raise ValueError(
+            f"window has {len(lead_index)} leads but scale={scale}; "
+            f"drop_first_month leaves fewer leads than the nominal scale"
+        )
+
+    # a window is valid only if every lead in it is valid: one missing month
+    # (e.g. Dec 1992 for init 01/1993, lead -1) makes the whole window NaN
+    accum = balance.sel(lead=lead_index).sum("lead", skipna=False)
+
+    if "number" not in accum.dims:
+        raise ValueError(
+            "forecast balance has no 'number' dimension; "
+            f"found {list(accum.dims)}"
+        )
+    mdim = "number"
+
+    # (number, init_year, lat, lon) -> (number, init_year, point). The
+    # `number` axis is kept in the array so members stay distinguishable in
+    # the output, but the FIT is pooled over it: at each grid point one
+    # log-logistic is fitted on every member x year value together, and all
+    # members are then transformed with those shared parameters.
+    stacked = accum.transpose(mdim, "init_year", "lat", "lon").stack(
+            point=("lat", "lon"))
+    arr = stacked.values
+
+    # Valid where any member has data at that point.
+    valid = np.isfinite(arr).any(axis=(0, 1))
+    arr_v = arr[:, :, valid]
+    out_v = np.full(arr_v.shape, np.nan, dtype=np.float32)
+
+    # one (beta, loc, scale) triple per valid grid point
+    par_v = np.full((int(valid.sum()), 3), np.nan, dtype=np.float64)
+
+    if n_workers is None:
+        n_workers = int(os.environ.get("SLURM_CPUS_PER_TASK", "1"))
+
+    n_mem, n_year, n_pt = arr_v.shape
+
+    if n_workers <= 1:
+        for k in range(n_pt):
+            vals = arr_v[:, :, k].ravel()
+            res, par = _spei_window_pooled(vals, n_mem, n_year, min_valid)
+            out_v[:, :, k] = res.reshape(n_mem, n_year)
+            par_v[k] = par
+    else:
+        # One task per point; the fit is pooled over members inside the task.
+        tasks = [(k, arr_v[:, :, k].ravel(), min_valid, n_mem)
+                 for k in range(n_pt)]
+        with Pool(processes=n_workers) as pool:
+            for k, res, par in pool.imap_unordered(_spei_pooled_worker, tasks,
+                                                   chunksize=chunk_size):
+                out_v[:, :, k] = res
+                par_v[k] = par
+
+    out = np.full(arr.shape, np.nan, dtype=np.float32)
+    out[:, :, valid] = out_v
+
+    spei = xr.DataArray(
+        out,
+        dims=("number", "init_year", "point"),
+        coords={"number": accum[mdim], "init_year": accum["init_year"],
+                "point": stacked["point"]},
+        name="SPEI",
+    ).unstack("point")
+
+    spei.attrs["units"] = "-"
+    spei.attrs["leads"] = list(lead_index)
+    spei.attrs["n_years"] = int(accum["init_year"].size)
+    spei.attrs["n_members"] = int(accum[mdim].size)
+    spei.attrs["fit"] = "log-logistic PWM pooled over all members"
+
+    # Fitted parameters, one set per grid point. No `number` and no
+    # `init_year` axis: the fit is pooled over both.
+    n_lat, n_lon = int(accum.sizes["lat"]), int(accum.sizes["lon"])
+    par_full = np.full((3, n_lat * n_lon), np.nan, dtype=np.float64)
+    par_full[:, valid] = par_v.T
+
+    par_ds = xr.Dataset(
+        {
+            "beta":  (("lat", "lon"), par_full[0].reshape(n_lat, n_lon)),
+            "loc":   (("lat", "lon"), par_full[1].reshape(n_lat, n_lon)),
+            "scale": (("lat", "lon"), par_full[2].reshape(n_lat, n_lon)),
+        },
+        coords={"lat": accum["lat"], "lon": accum["lon"]},
+    )
+    par_ds.attrs["fit"] = "log-logistic PWM pooled over all members"
+    par_ds.attrs["leads"] = list(lead_index)
+    par_ds.attrs["n_members"] = int(accum[mdim].size)
+    par_ds.attrs["n_years"] = int(accum["init_year"].size)
+    par_ds.attrs["sampling"] = "pooled member x init_year, per grid point"
+
+    return spei, par_ds
+
+
+def write_spei_forecast(balance, out_dir, method, init_month, country, years,
+                        lead_index=None, verbose=True):
+    """Compute the forecast SPEI for one init month and window.
+
+    The SPEI is written alongside the forecast monthly water balance it came
+    from, so the two sit in the same folder and share the init month and the
+    lead window in their names.
+    """
+    os.makedirs(out_dir, exist_ok=True)
+
+    spei, par_ds = compute_spei_forecast(balance, lead_index=lead_index)
+
+    y0, y1 = years
+    leads = "".join(str(l) for l in spei.attrs["leads"])
+    stem = f"{method}_lead{leads}_init{init_month:02d}_{y0}-{y1}_{country}"
+
+    spei_name = (f"SPEI_{stem}"
+                 f"_res_ERA5-Land_qdm_ERA5-Land_MSWEP.nc")
+    spei.to_netcdf(os.path.join(out_dir, spei_name))
+    if verbose:
+        print(f"[SPEI-fcst] saved {spei_name}", flush=True)
+
+    # The fitted log-logistic parameters for this window, one set per grid
+    # point (no member or year axis: the fit is pooled over both).
+    par_name = f"fitparams_{stem}.nc"
+    par_ds.to_netcdf(os.path.join(out_dir, par_name))
+    if verbose:
+        print(f"[SPEI-fcst] saved {par_name}", flush=True)
+
+    return spei_name
+
+
+def write_forecast_balance(balance, out_dir, method, init_month, country,
+                           years=(1993, 2025), verbose=True):
+    """Write the full monthly forecast water balance for one init month.
+
+    Dims (lead, number, init_year, lat, lon), mm/month -- the whole lead
+    series in one file, as the monthly input forecasts are stored, rather
+    than a per-window slice. Written once per init month and method.
+    """
+    os.makedirs(out_dir, exist_ok=True)
+    y0, y1 = years
+    lv = [int(l) for l in balance["lead"].values]
+    name = (f"water-balance_{method}_monthly_lead{lv[0]}-{lv[-1]}"
+            f"_init{init_month:02d}_{y0}-{y1}_{country}.nc")
+    balance.to_netcdf(os.path.join(out_dir, name))
+    if verbose:
+        print(f"[SPEI-fcst] saved {name}", flush=True)
+    return name
+
+
+def run_forecast_spei(paths, country, init_month, method,
+                      windows, years,
+                      lsm=None, verbose=True):
+    """Forecast SPEI for one init month, over one or more lead windows.
+
+    `windows` holds lead tuples: (1,) is the lead-1 SPEI, (1, 2, 3) is the
+    lead-1-to-3 SPEI. The forecast balance is built ONCE and reused for every
+    window, so the file reads and the ET0 are not repeated.
+
+    The `number` axis is preserved throughout: each of the 25 members is fitted
+    and transformed independently and keeps its own SPEI series.
+
+    Returns {window_tuple: filename}.
+    """
+    out_dir = paths["forecast_root"] + f"init_{init_month:02d}/SPEI/"
+    os.makedirs(out_dir, exist_ok=True)
+
+    neg = sorted({int(l) for w in windows for l in w if int(l) < 0})
+    leads = None
+    if neg:
+        shift = _crosses_year(init_month, neg)
+        with xr.open_dataset(forecast_monthly_file(
+                paths["forecast_root"], "precip", init_month,
+                country, _shift_years(years, shift))) as ds:
+            leads = neg + [int(l) for l in ds["lead"].values]
+
+    balance = forecast_balance_monthly(
+        paths["forecast_root"], country, init_month, method,
+        years=years, leads=leads, lsm=lsm, verbose=verbose, paths=paths)
+
+    # The full monthly balance, written once for the init month rather than
+    # once per window.
+    written = {"balance": write_forecast_balance(
+        balance, out_dir, method, init_month, country,
+        years=years, verbose=verbose)}
+
+    for window in windows:
+        written[window] = write_spei_forecast(
+            balance, out_dir, method, init_month, country,
+            years=years, lead_index=list(window), verbose=verbose)
     return written
 

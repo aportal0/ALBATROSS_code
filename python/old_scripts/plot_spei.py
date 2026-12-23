@@ -19,7 +19,6 @@ Plot ET0 and SPEI from monthly NetCDF files, plus SPEI forecasts.
 """
 
 import calendar
-import os
 from pathlib import Path
 
 import numpy as np
@@ -39,7 +38,7 @@ from matplotlib.ticker import MaxNLocator
 # -----------------------------------------------------------------------------
 # "obs"      -> the monthly observation file (PATH_SPEI)
 # "forecast" -> the C3S seasonal forecast file (PATH_FORECAST)
-SOURCE = "obs"
+SOURCE = "forecast"
 
 # Both are also reachable directly, whatever SOURCE says:
 #   plot_spei_source(source="forecast", window=3, year=2022)
@@ -55,19 +54,9 @@ VAR_PR = "precipitation"
 VAR_WB = "balance"
 
 METHOD = "MH"             # "H" or "MH"
-
-# Short tag used in OUTPUT file names and titles for each METHOD value.
-# "Modified Hargreaves" is written as MH, "Hargreaves" as H.
-METHOD_TAG = {
-    "MH": "MH", "H": "H",
-    # the long tags, as used inside the file names on disk and as
-    # METHOD_INFO labels, so a caller passing either still gets the short tag
-    "Mod-Hargreaves": "MH", "Modified Hargreaves": "MH",
-    "Hargreaves": "H",
-}
-MONTH = 6                # last month of spei window
+MONTH = 1
 WINDOWS = [3]
-YEAR = 2026              # year (int) or "clim" (str)
+YEAR = 2022              # year (int) or "clim" (str)
 COUNTRY = "Madagascar"
 
 PATH_ET0 = Path("/home/alice/Desktop/UniBo/data/ERA5-Land/ET0/monthly/")
@@ -86,20 +75,20 @@ PATH_OUT = Path("/home/alice/Desktop/UniBo/figures/SPEI/")
 FORECAST_METHOD_TAG = "Mod-Hargreaves"
 # Short model tag for the output file names, e.g. ..._ensmean_ecmwf51_init102024_.
 FORECAST_MODEL_TAG = "ecmwf51"
-FORECAST_LEADS_TAG = "012"      # the "lead123" part of the file name
+FORECAST_LEADS_TAG = "123"      # the "lead123" part of the file name
 
-FORECAST_Y0 = 2026
-FORECAST_Y1 = 2026 # Same as FORECAST_Y0 if it is a pure forecast year - not contained in the hindcast
+FORECAST_Y0 = 1993
+FORECAST_Y1 = 2025
 
-FORECAST_YEAR = 2026            # initialization year to plot
-FORECAST_INIT_MONTH = 6        # "init10" -> October initialization
+FORECAST_YEAR = 2021            # initialization year to plot
+FORECAST_INIT_MONTH = 10        # "init10" -> October initialization
 
 # Paths
-PATH_FORECAST = Path(f"/home/alice/Desktop/UniBo/data/C3S_seasonal/{FORECAST_MODEL_TAG}/monthly/init_{FORECAST_INIT_MONTH:02d}/SPEI/")
+PATH_FORECAST = Path(f"/home/alice/Desktop/UniBo/data/C3S_seasonal/{FORECAST_MODEL_TAG}/monthly/init_{FORECAST_INIT_MONTH}/SPEI/")
 
 # File template. Placeholders: {method} {leads} {init} {y0} {y1} {country}
 FILE_FORECAST = (
-    "SPEI_{method}_lead{leads}_init{init}_{span}_{country}"
+    "SPEI_{method}_lead{leads}_init{init}_{y0}-{y1}_{country}"
     "_res_ERA5-Land_qdm_ERA5-Land_MSWEP.nc"
 )
 
@@ -127,22 +116,6 @@ FORECAST_DEBUG = True
 FORECAST_COMPARE = True
 FORECAST_COMPARE_MEMBERS = [0, 1, 2, 3]
 FORECAST_COMPARE_INCLUDE_MEAN = True
-
-# The box distribution figure: for the selected init year, how the ensemble
-# members populate the three SPEI terciles OVER THE LAND BOX.
-#
-# The values are read from the box SPEI file the driver wrote, whose name
-# ends in `_{BOX_NAME}.nc` -- the box is NOT re-derived here. Set BOX_NAME to
-# the label used there; leave empty to fall back to $SPEI_BOX_NAME.
-BOX_NAME = "Tamatave"
-FORECAST_BOXDIST = True
-# None counts every member in the file; a list counts only those members.
-FORECAST_BOXDIST_MEMBERS = None
-
-# Tercile edges for a standardised index: the 1/3 and 2/3 quantiles of a
-# standard normal. SPEI is standardised, so these are fixed, not sampled.
-TERCILE_EDGES = (-0.4307272992954575, 0.4307272992954575)
-TERCILE_NAMES = ("below normal", "normal", "above normal")
 
 
 # =============================================================================
@@ -226,16 +199,13 @@ def build_forecast_file(
 ):
     """Path of the SPEI forecast file, e.g.
     SPEI_Mod-Hargreaves_lead123_init10_1993-2025_Madagascar_..._MSWEP.nc
-
-    A one-year span renders as ONE year, so a new-year file is
-    SPEI_..._init06_2026_Madagascar_... rather than ..._2026-2026_...
     """
-    span = str(y0) if int(y0) == int(y1) else f"{y0}-{y1}"
     name = FILE_FORECAST.format(
         method=method_tag,
         leads=leads_tag,
         init=f"{init_month:02d}",
-        span=span,
+        y0=y0,
+        y1=y1,
         country=country,
     )
     return path / name
@@ -589,14 +559,6 @@ def build_title_combo(method, month, window, year):
     period = f"{MONTHS[month - 1]} {year}"
     window_label = "single month" if window == 1 else f"{window} months"
     return f"ET0, SPEI-{window}, P, WB - {method_label}\n{window_label}, {period}"
-
-
-def method_short(method=None):
-    """Short tag for a METHOD value: "MH" for Modified Hargreaves, "H" for
-    Hargreaves. Used in output file names and titles so the long label never
-    appears there. An unmapped value is returned as given."""
-    method = METHOD if method is None else method
-    return METHOD_TAG.get(str(method), str(method))
 
 
 def spei_label(window=None):
@@ -1265,239 +1227,6 @@ def plot_spei_forecast_comparison(
     plt.close(fig)
 
 # =============================================================================
-# Box distribution over the terciles
-# =============================================================================
-def resolve_box_name(name=None):
-    """The box label the saved box files were written under.
-
-    Order: the argument, then BOX_NAME, then `$SPEI_BOX_NAME`. No prompt and
-    no derivation -- the label is the one the SPEI driver used, so the file
-    this reads is the file that driver wrote.
-    """
-    if name is None:
-        name = BOX_NAME
-    if not name:
-        name = os.environ.get("SPEI_BOX_NAME", "")
-    name = str(name).strip().lstrip("_").strip() if name else ""
-    if not name:
-        return None
-    for bad in (os.sep, os.altsep, " "):
-        if bad:
-            name = name.replace(bad, "-")
-    return name
-
-
-def build_box_forecast_file(country=COUNTRY, method=FORECAST_METHOD_TAG,
-                            box_name=None, leads_tag=FORECAST_LEADS_TAG,
-                            path=PATH_FORECAST, init_month=None):
-    """Path to the saved BOX SPEI file, `SPEI_..._{BOX_NAME}.nc`.
-
-    Same stem as the map's forecast SPEI with the box label appended LAST,
-    which is what the driver writes for a `box_specs` entry.
-    """
-    name = resolve_box_name(box_name)
-    if name is None:
-        raise ValueError(
-            "No box label: set BOX_NAME (or $SPEI_BOX_NAME) to the label the "
-            "SPEI driver wrote the box files under."
-        )
-    init_month = resolve_init_month() if init_month is None else init_month
-    span = f"{FORECAST_Y0}" if FORECAST_Y0==FORECAST_Y1 else f"{FORECAST_Y0}-{FORECAST_Y1}"
-    stem = (f"SPEI_{method}_lead{leads_tag}_init{init_month:02d}"
-            f"_{span}_{country}")
-    return Path(path) / f"{stem}_{name}.nc"
-
-
-def load_box_forecast(year=None, box_name=None, country=COUNTRY,
-                      method=FORECAST_METHOD_TAG, debug=FORECAST_DEBUG):
-    """Open the box SPEI file and return (member values, member numbers).
-
-    The box SPEI is ONE series per member, so the file has `number` and
-    `init_year` and no lat/lon. Each member contributes exactly one value
-    for the chosen init year; nothing is averaged over space here, because
-    the driver already did that when it fitted the box.
-    """
-    year = FORECAST_YEAR if year is None else year
-    path = build_box_forecast_file(country=country, method=method,
-                                   box_name=box_name)
-    if not path.exists():
-        raise FileNotFoundError(
-            f"Box SPEI file not found:\n  {path}\n"
-            "Check BOX_NAME, PATH_FORECAST and the lead/init tags -- the name "
-            "is the map's forecast file with _{BOX_NAME} appended."
-        )
-
-    ds = xr.open_dataset(path)
-    if debug:
-        print_forecast_structure(ds, path)
-
-    var = VAR_SPEI if VAR_SPEI in ds.data_vars else list(ds.data_vars)[0]
-    da = ds[var]
-
-    if MEMBER_DIM not in da.dims:
-        raise ValueError(
-            f"Ensemble dimension '{MEMBER_DIM}' not in dims={list(da.dims)}. "
-            "A box SPEI file should hold (number, init_year) and no lat/lon."
-        )
-
-    selected, init_label = select_init_year(da, year)
-    nums = np.asarray(selected[MEMBER_DIM].values)
-    vals = np.asarray(selected.values, dtype=float).ravel()
-    return vals, nums, init_label
-
-
-def tercile_counts(values, edges=TERCILE_EDGES):
-    """How many members fall below / inside / above the tercile edges."""
-    v = np.asarray(values, dtype=float).ravel()
-    v = v[np.isfinite(v)]
-    return [int((v < edges[0]).sum()),
-            int(((v >= edges[0]) & (v <= edges[1])).sum()),
-            int((v > edges[1]).sum())]
-
-
-def tercile_edge_labels(edges=TERCILE_EDGES):
-    """One x-axis label per tercile, naming the interval it covers."""
-    lo, hi = edges
-    return [f"{TERCILE_NAMES[0]}\n(< {lo:.2f})",
-            f"{TERCILE_NAMES[1]}\n({lo:.2f} to {hi:.2f})",
-            f"{TERCILE_NAMES[2]}\n(> {hi:.2f})"]
-
-
-def plot_box_terciles(values, nums, init_label, method, outpath=None,
-                      window=None, box_name=None, bins=None, events=None):
-    """Distribution of the ensemble's SPEI for one init year.
-
-    SPEI is on the x-axis and members on the y-axis: a histogram of the
-    members' values, with the two tercile edges drawn as vertical lines, so
-    the figure shows both the shape of the distribution and where the bands
-    fall. Each tercile is shaded in the SPEI colour for its category and
-    labelled with the number of members inside it.
-
-    `bins` is the histogram binning; the default spans the data with enough
-    bins to show the spread without splitting equal values apart.
-    """
-    finite = np.asarray(values, dtype=float)
-    finite = finite[np.isfinite(finite)]
-    if finite.size == 0:
-        raise ValueError("No finite box SPEI values for the selected init year.")
-
-    lo, hi = TERCILE_EDGES
-    counts = tercile_counts(finite)
-    n = finite.size
-
-    if bins is None:
-        # Cover the data and the tercile edges, so a band is never half off
-        # the axes. At least 12 bins, at most ~1 per member.
-        xmin = float(min(finite.min(), lo)) - 0.25
-        xmax = float(max(finite.max(), hi)) + 0.25
-        bins = np.linspace(xmin, xmax, max(12, min(24, n)))
-
-    # Bars are drawn in a saturated fill with a dark edge, and the tercile
-    # bands are only a pale wash behind them. Filling BOTH with the same hue
-    # made the normal band read as grey and swamped the bars in it.
-    BAR_FILL = {"below": "#8c1d1d", "normal": "#dfe3e6", "above": "#1b4a5a"}
-    BAND_WASH = {"below": "#e8b4b4", "normal": "#f2f2f2", "above": "#b9cdd8"}
-
-    fig, ax = plt.subplots(figsize=(7.0, 4.6))
-
-    for (a, b), key in zip([(-1e9, lo), (lo, hi), (hi, 1e9)],
-                           ("below", "normal", "above")):
-        ax.axvspan(a, b, color=BAND_WASH[key], alpha=1.0, zorder=0,
-                   linewidth=0)
-
-    # one bar per bin, coloured by the tercile its centre falls in
-    counts_hist, edges = np.histogram(finite, bins=bins)
-    centres = 0.5 * (edges[:-1] + edges[1:])
-
-    def _key(c):
-        return "below" if c < lo else ("above" if c > hi else "normal")
-
-    for centre, height in zip(centres, counts_hist):
-        if height == 0:
-            continue
-        ax.bar(centre, height, width=np.diff(edges)[0] * 0.86,
-               color=BAR_FILL[_key(centre)], edgecolor="#222",
-               linewidth=0.6, zorder=2)
-
-    # the two tercile edges, named at the TOP of the plot
-    for edge, label in ((lo, f"{lo:.2f}"), (hi, f"{hi:.2f}")):
-        ax.axvline(edge, color="#333", linestyle="--", linewidth=1.0,
-                   zorder=3)
-
-    # the count in each tercile, placed over the band it belongs to
-    spans = [(bins[0] if bins is not None else finite.min(), lo, 0),
-             (lo, hi, 1), (hi, bins[-1] if bins is not None else finite.max(), 2)]
-    for a, b, i in spans:
-        ax.text(0.5 * (max(a, edges[0]) + min(b, edges[-1])),
-                counts_hist.max() * 1.10,
-                f"{TERCILE_NAMES[i]}\n{counts[i]} of {n}",
-                ha="center", va="bottom", fontsize=9,
-                color="#222", zorder=5)
-    ymax = counts_hist.max() * 1.55 if counts_hist.size else 1.0
-
-    ax.set_xlim(edges[0], edges[-1])
-    ax.set_ylim(0, ymax)
-
-    # the edge values, in the space reserved at the top so they never
-    # overlap the bars or the counts
-    for edge, label in ((lo, f"{lo:.2f}"), (hi, f"{hi:.2f}")):
-        ax.annotate(label, xy=(edge, ymax), xytext=(0, -2),
-                    textcoords="offset points", ha="center", va="top",
-                    fontsize=8, color="#333", zorder=6,
-                    bbox=dict(boxstyle="round,pad=0.15", fc="white",
-                              ec="#999", lw=0.5, alpha=0.9))
-    ax.set_xlabel(spei_label(window) + " (-)")
-    ax.set_ylabel("ensemble members")
-    ax.spines[["top", "right"]].set_visible(False)
-
-    name = resolve_box_name(box_name)
-    extra = "" if not events else f"\n{events}"
-    ax.set_title(
-        f"{spei_label(window)} over members - "
-        f"{FORECAST_MODEL_TAG}, {method_short(method)}\n"
-        f"init {resolve_init_month():02d}/{init_label} - "
-        f"lead {FORECAST_LEADS_TAG}, box '{name}', {n} members"
-        + extra
-    )
-
-    if outpath is not None:
-        fig.tight_layout()
-        fig.savefig(outpath, dpi=300)
-    plt.close(fig)
-    return counts
-
-
-def build_output_file_box_terciles(year=FORECAST_YEAR, country=COUNTRY,
-                                   method=None, box_name=None,
-                                   out_dir=None, window=None,
-                                   leads_tag=FORECAST_LEADS_TAG):
-    """Output name for the box distribution figure.
-
-    The pattern is:
-
-        boxdist_{SPEI}_{window}m_{method}_{lead}{leads}_{model}_init
-        {mm}{year}_{country}_{BOX_NAME}.png
-
-    e.g. boxdist_SPEI_3m_MH_lead123_ecmwf51_init102021_Madagascar_Tamatave.png
-
-    `method` is the METHOD value ("MH" / "H") and is written through
-    `method_short()`, so "Modified Hargreaves" appears as MH. The long tag
-    FORECAST_METHOD_TAG is the one used to find the file on disk, not here.
-    The window defaults to FORECAST_WINDOW and `{leads}` is
-    FORECAST_LEADS_TAG, so the name tracks the same config the title does.
-    """
-    out_dir = PATH_OUT if out_dir is None else out_dir
-    method = METHOD if method is None else method
-    name = resolve_box_name(box_name)
-    window = FORECAST_WINDOW if window is None else window
-    return Path(out_dir) / (
-        f"boxdist_SPEI_{window}m_{method_short(method)}_lead{leads_tag}_"
-        f"{FORECAST_MODEL_TAG}_init"
-        f"{resolve_init_month():02d}{year}_{country}_{name}.png"
-    )
-
-
-# =============================================================================
 # Plot combined figure
 # =============================================================================
 def plot_et0_spei_pr_wb(et0, spei, pr, wb, method, month, window, year, outpath):
@@ -1656,9 +1385,6 @@ def main_forecast(
     compare=None,
     members=None,
     file_path=None,
-    boxdist=None,
-    boxdist_members=None,
-    boxdist_name=None,
 ):
     """Plot the SPEI forecast for one initialization year.
 
@@ -1670,11 +1396,6 @@ def main_forecast(
     PATH_OUT.mkdir(parents=True, exist_ok=True)
 
     compare = FORECAST_COMPARE if compare is None else compare
-    boxdist = FORECAST_BOXDIST if boxdist is None else boxdist
-    if boxdist_members is None:
-        boxdist_members = FORECAST_BOXDIST_MEMBERS
-    if boxdist_name is None:
-        boxdist_name = BOX_NAME
     da = load_spei_forecast(file_path=file_path)
 
     # The chosen field: ensemble mean or one member.
@@ -1706,36 +1427,6 @@ def main_forecast(
             + ("ensemble mean + " if FORECAST_COMPARE_INCLUDE_MEAN else "")
             + f"members {list(FORECAST_COMPARE_MEMBERS) if members is None else list(members)}"
         )
-
-    # The box distribution: for this init year, how the ensemble members
-    # populate the three SPEI terciles over the land box. Read from the box
-    # file the SPEI driver wrote, `..._{BOX_NAME}.nc`.
-    if boxdist:
-        try:
-            values, nums, init_label = load_box_forecast(
-                year=year,
-                box_name=boxdist_name,
-            )
-        except (FileNotFoundError, ValueError) as exc:
-            print(f"[box dist] skipped: {exc}")
-        else:
-            selected = (values if boxdist_members is None
-                        else np.asarray(values)[
-                            [i for i, m in enumerate(nums)
-                             if np.isin(m, boxdist_members)]])
-            outpath_box = build_output_file_box_terciles(
-                year=year, box_name=boxdist_name,
-            )
-            counts = plot_box_terciles(
-                selected,
-                nums if boxdist_members is None else boxdist_members,
-                init_label, METHOD, outpath=outpath_box, window=window,
-                box_name=boxdist_name,
-            )
-            print(f"Wrote {outpath_box}")
-            print(f"  field  : box SPEI distribution, "
-                  f"{sum(counts)} members in "
-                  f"below/normal/above = {counts}")
 
     da.close() if hasattr(da, "close") else None
 

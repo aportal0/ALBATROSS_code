@@ -10,7 +10,7 @@ import functions_spei as fSPEI
 # -----------------------------
 model = "ecmwf51"
 INIT_YEAR = int(os.environ.get("INIT_YEAR", 2026))
-INIT_MONTH = int(os.environ.get("INIT_MONTH", 6))
+INIT_MONTH = int(os.environ.get("INIT_MONTH", 12))
 list_var = ["mx2t24", "mn2t24", "tp"]
 
 dir_scratch = fSPEI.get_scratch_path()

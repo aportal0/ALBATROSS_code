@@ -32,7 +32,7 @@ import numpy as np
 import xarray as xr
 from scipy.stats import norm
 
-import functions_spei_box as fSPEI
+import functions_spei as fSPEI
 
 
 # ----------------------------------------------------------------------
@@ -46,11 +46,11 @@ BOX_NAME = "Tamatave"
 # this one year, and the module renders a one-year pair as "2026" rather
 # than "2026-2026".
 INIT_YEAR = int(os.environ.get("INIT_YEAR", 2026))
-INIT_MONTH = int(os.environ.get("INIT_MONTH", 7))
+INIT_MONTH = int(os.environ.get("INIT_MONTH", 12))
 
 # Every window to compute. The hindcast fit family of each is decided by
 #     init_month - 1 + min(leads) < 0   ->  the shifted (+1) fit years
-WINDOWS = [(-1, 0, 1), (0, 1, 2), (1, 2, 3)]
+WINDOWS = [(-2, -1, 0), (-1, 0, 1), (0, 1, 2), (1, 2, 3)]
 
 # "map", "box", or "both"
 DOMAIN = "both"

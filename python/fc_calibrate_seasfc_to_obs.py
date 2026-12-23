@@ -78,7 +78,7 @@ RUN_VARIABLES = ["pr", "tmax", "tmin"]
 REGION      = "Madagascar"
 TRAIN_YEARS = range(1993, 2022 + 1)
 INIT_YEAR = int(os.environ.get("INIT_YEAR", 2026))
-INIT_MONTH = int(os.environ.get("INIT_MONTH", 6))
+INIT_MONTH = int(os.environ.get("INIT_MONTH", 12))
 
 N_MONTHS    = 4
 
