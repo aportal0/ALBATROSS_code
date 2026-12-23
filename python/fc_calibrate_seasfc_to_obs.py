@@ -77,7 +77,7 @@ RUN_VARIABLES = ["pr", "tmax", "tmin"]
 # ======================================================================
 REGION      = "Madagascar"
 TRAIN_YEARS = range(1993, 2022 + 1)
-RUN_YEAR = 2026
+INIT_YEAR = int(os.environ.get("INIT_YEAR", 2026))
 INIT_MONTH = int(os.environ.get("INIT_MONTH", 6))
 
 N_MONTHS    = 4
@@ -826,7 +826,7 @@ def run_one_variable(var):
     PCT_DIR.mkdir(parents=True, exist_ok=True)
 
     train_fc_files = [fc_path(y) for y in TRAIN_YEARS if fc_path(y).exists()]
-    verif_fc_files = [fc_path(RUN_YEAR)]
+    verif_fc_files = [fc_path(INIT_YEAR)]
     print(f"forecast files: {len(train_fc_files)} train, "
           f"{len(verif_fc_files)} verif", flush=True)
     if not train_fc_files:
@@ -864,7 +864,7 @@ def run_one_variable(var):
         # ---- 1. target: verification years (always needed) --------------
         t_parts = []
         t_years = []
-        f = fc_path(RUN_YEAR)
+        f = fc_path(INIT_YEAR)
         if not f.exists():
             continue
         ds = xr.open_dataset(f, chunks={FC_TIME_DIM: TIME_CHUNK})
@@ -881,7 +881,7 @@ def run_one_variable(var):
                              output_dtypes=[np.float64])
         t_parts.append(sub.transpose(FC_TIME_DIM, MEMBER_DIM,
                                      SPATIAL_LAT_FC, SPATIAL_LON_FC))
-        t_years.append(int(RUN_YEAR))
+        t_years.append(int(INIT_YEAR))
         ds.close()
         if not t_parts:
             print("  no verification data -> skip", flush=True)
@@ -978,7 +978,7 @@ def run_one_variable(var):
         )
         out_path = OUT_DIR / (
             f"{FC_VAR}_24h_mon{month:02d}_init{INIT_MONTH:02d}_"
-            f"{RUN_YEAR}_{REGION}_"
+            f"{INIT_YEAR}_{REGION}_"
             f"res_ERA5-Land_qdm_{e['ref_tag']}.nc"
         )
         out_ds = corrected.to_dataset()

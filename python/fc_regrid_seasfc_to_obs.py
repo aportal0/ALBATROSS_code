@@ -9,6 +9,7 @@ import functions_spei as fSPEI
 # Parameters and paths
 # -----------------------------
 model = "ecmwf51"
+INIT_YEAR = int(os.environ.get("INIT_YEAR", 2026))
 INIT_MONTH = int(os.environ.get("INIT_MONTH", 6))
 list_var = ["mx2t24", "mn2t24", "tp"]
 
@@ -24,7 +25,7 @@ method_cons  = "conservative"
 weights_patch = os.path.join(dir_model, f"weights_{model}_to_era5land_{method_patch}_{country.lower()}.nc")
 weights_cons  = os.path.join(dir_model, f"weights_{model}_to_era5land_{method_cons}_{country.lower()}.nc")
 
-years = range(2026, 2026 + 1)
+years = range(INIT_YEAR, INIT_YEAR + 1)
 UNITS_MAP   = {"tp": "m", "mx2t24": "K", "mn2t24": "K"}
 
 

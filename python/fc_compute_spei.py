@@ -45,8 +45,8 @@ BOX_NAME = "Tamatave"
 # A single year, not a span. The new-year forecast files are named for
 # this one year, and the module renders a one-year pair as "2026" rather
 # than "2026-2026".
-INIT_YEAR = 2026
-INIT_MONTH = 6
+INIT_YEAR = int(os.environ.get("INIT_YEAR", 2026))
+INIT_MONTH = int(os.environ.get("INIT_MONTH", 6))
 
 # Every window to compute. The hindcast fit family of each is decided by
 #     init_month - 1 + min(leads) < 0   ->  the shifted (+1) fit years
