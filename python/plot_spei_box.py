@@ -39,7 +39,7 @@ from matplotlib.ticker import MaxNLocator
 # -----------------------------------------------------------------------------
 # "obs"      -> the monthly observation file (PATH_SPEI)
 # "forecast" -> the C3S seasonal forecast file (PATH_FORECAST)
-SOURCE = "forecast"
+SOURCE = "obs"
 
 # Both are also reachable directly, whatever SOURCE says:
 #   plot_spei_source(source="forecast", window=3, year=2022)
@@ -65,7 +65,7 @@ METHOD_TAG = {
     "Mod-Hargreaves": "MH", "Modified Hargreaves": "MH",
     "Hargreaves": "H",
 }
-MONTH = 6
+MONTH = 6                # last month of spei window
 WINDOWS = [3]
 YEAR = 2026              # year (int) or "clim" (str)
 COUNTRY = "Madagascar"
@@ -1302,8 +1302,9 @@ def build_box_forecast_file(country=COUNTRY, method=FORECAST_METHOD_TAG,
             "SPEI driver wrote the box files under."
         )
     init_month = resolve_init_month() if init_month is None else init_month
+    span = f"{FORECAST_Y0}" if FORECAST_Y0==FORECAST_Y1 else f"{FORECAST_Y0}-{FORECAST_Y1}"
     stem = (f"SPEI_{method}_lead{leads_tag}_init{init_month:02d}"
-            f"_{FORECAST_Y0}-{FORECAST_Y1}_{country}")
+            f"_{span}_{country}")
     return Path(path) / f"{stem}_{name}.nc"
 
 
