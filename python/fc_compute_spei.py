@@ -4,7 +4,7 @@ SPEI for ONE init year and init month, for every lead window, from the fit
 parameters already saved. No refit.
 
 The new year is PURE FORECAST INPUT: its monthly files are named for the
-single year (`YEAR`), with no span and no hindcast family shift. Only the
+single year (`INIT_YEAR`), with no span and no hindcast family shift. Only the
 hindcast fit parameters carry a span, and only in their file names. The shift (and the
 {y0+1}-{y1+1} family) belongs to the hindcast, whose balance stacks 33 init
 years and must keep the season aligned across them. A single new year has no
@@ -41,13 +41,11 @@ import functions_spei_box as fSPEI
 COUNTRY = "Madagascar"
 METHOD = "Mod-Hargreaves"
 BOX_NAME = "Tamatave"
-METHOD_SHORT = "MH"          # only used in the output file names
 
 # A single year, not a span. The new-year forecast files are named for
 # this one year, and the module renders a one-year pair as "2026" rather
 # than "2026-2026".
-YEAR = 2026
-INIT_YEAR = YEAR
+INIT_YEAR = 2026
 INIT_MONTH = 6
 
 # Every window to compute. The hindcast fit family of each is decided by
@@ -96,7 +94,7 @@ def window_needs_obs(leads):
     return any(int(l) < 0 for l in leads)
 
 
-def year_pair(year=YEAR):
+def year_pair(year=INIT_YEAR):
     """A single year as the (y0, y1) pair the module's helpers expect.
 
     The module takes a span in `years`, while a new-year run is one year.
@@ -109,7 +107,7 @@ def year_pair(year=YEAR):
     return (y, y)
 
 
-def year_span(year=YEAR):
+def year_span(year=INIT_YEAR):
     """The span string used in a file name: '2026', not '2026-2026'."""
     y = int(year)
     return str(y)
@@ -385,8 +383,8 @@ def main() -> int:
             spei = tag_attrs(apply(accum, leads), leads)
             spei.attrs["domain"] = dom
 
-            suffix = f"_{BOX_NAME}" if dom == "box" else ""
-            name = (f"SPEI_{METHOD_SHORT}_lead{leads_tag(leads)}"
+            suffix = f"_{BOX_NAME}" if dom == "box" else "_res_ERA5-Land_qdm_ERA5-Land_MSWEP"
+            name = (f"SPEI_{METHOD}_lead{leads_tag(leads)}"
                     f"_init{INIT_MONTH:02d}_{INIT_YEAR}_{COUNTRY}"
                     f"{suffix}.nc")
             path = os.path.join(OUT_DIR, name)
