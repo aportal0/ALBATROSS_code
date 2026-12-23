@@ -1,0 +1,63 @@
+WARNING: The MAMBA_ROOT_PREFIX environment variable is not set.
+WARNING: This is required for mamba to work correctly as of 2.0.
+WARNING: 
+WARNING: For now, we are setting 'MAMBA_ROOT_PREFIX' to '/usr/local/apps/conda/26.1.1-3'.
+WARNING: 
+WARNING: Please make sure this is consistent with your installation or alternatively (by order of preference):
+WARNING:   - rerun 'mamba shell init' to initialize mamba for your current shell
+WARNING:   - manually set 'MAMBA_ROOT_PREFIX' to the root of your installation in your shell profile script.
+WARNING:   - use the '-r,--root-prefix' CLI option when calling mamba.
+WARNING: 
+WARNING: This message originates from /usr/local/apps/conda/26.1.1-3/etc/profile.d/mamba.sh
+[domain] both: map=yes, boxes=1
+[box] Tamatave
+[1798040214.497881] [ac6-161:1944559:0]           gdaki.c:1227 UCX  ERROR cuDeviceGetCount(&cuda_dev_count) failed: initialization error
+[1798040214.523410] [ac6-161:1944559:0]        ib_iface.c:2085 UCX  WARN  ibv_query_port_speed(mlx5_0:1/IB, port_num=1) failed: Protocol not supported
+[1798040214.526396] [ac6-161:1944559:0]        ib_iface.c:2085 UCX  WARN  ibv_query_port_speed(mlx5_0:1/IB, port_num=1) failed: Protocol not supported
+[1798040214.549045] [ac6-161:1944559:0]        ib_iface.c:2085 UCX  WARN  ibv_query_port_speed(mlx5_0:1/IB, port_num=1) failed: Protocol not supported
+[1798040214.553200] [ac6-161:1944559:0]        ib_iface.c:2085 UCX  WARN  ibv_query_port_speed(mlx5_0:1/IB, port_num=1) failed: Protocol not supported
+[1798040214.557384] [ac6-161:1944559:0]        ib_iface.c:2085 UCX  WARN  ibv_query_port_speed(mlx5_0:1/IB, port_num=1) failed: Protocol not supported
+[1798040214.569628] [ac6-161:1944559:0]        ib_iface.c:2085 UCX  WARN                ibv_query_port_speed(mlx5_0:1/IB, port_num=1) failed: Protocol not supported
+[1798040214.569653] [ac6-161:1944559:0]        ib_iface.c:2085 UCX  WARN                ibv_query_port_speed(mlx5_0:1/IB, port_num=1) failed: Protocol not supported
+[1798040214.580481] [ac6-161:1944559:0]        ib_iface.c:2085 UCX  WARN                ibv_query_port_speed(mlx5_0:1/IB, port_num=1) failed: Protocol not supported
+[1798040214.580528] [ac6-161:1944559:0]        ib_iface.c:2085 UCX  WARN                ibv_query_port_speed(mlx5_0:1/IB, port_num=1) failed: Protocol not supported
+[1798040214.580637] [ac6-161:1944559:0]        ib_iface.c:2085 UCX  WARN                ibv_query_port_speed(mlx5_0:1/IB, port_num=1) failed: Protocol not supported
+[1798040214.580654] [ac6-161:1944559:0]        ib_iface.c:2085 UCX  WARN                ibv_query_port_speed(mlx5_0:1/IB, port_num=1) failed: Protocol not supported
+[1798040214.580716] [ac6-161:1944559:0]        ib_iface.c:2085 UCX  WARN              ibv_query_port_speed(mlx5_0:1/IB, port_num=1) failed: Protocol not supported
+[1798040214.580762] [ac6-161:1944559:0]        ib_iface.c:2085 UCX  WARN                  ibv_query_port_speed(mlx5_0:1/IB, port_num=1) failed: Protocol not supported
+[1798040214.581186] [ac6-161:1944559:0]        ib_iface.c:2085 UCX  WARN              ibv_query_port_speed(mlx5_0:1/IB, port_num=1) failed: Protocol not supported
+[1798040214.581239] [ac6-161:1944559:0]        ib_iface.c:2085 UCX  WARN                  ibv_query_port_speed(mlx5_0:1/IB, port_num=1) failed: Protocol not supported
+[ET0] 1993 done
+[ET0] 1994 done
+[ET0] 1995 done
+[ET0] 1996 done
+[ET0] 1997 done
+[ET0] 1998 done
+[ET0] 1999 done
+[ET0] 2000 done
+[ET0] 2001 done
+[ET0] 2002 done
+[ET0] 2003 done
+[ET0] 2004 done
+[ET0] 2005 done
+[ET0] 2006 done
+[ET0] 2007 done
+[ET0] 2008 done
+[ET0] 2009 done
+[ET0] 2010 done
+[ET0] 2011 done
+[ET0] 2012 done
+[ET0] 2013 done
+[ET0] 2014 done
+[ET0] 2015 done
+[ET0] 2016 done
+[ET0] 2017 done
+[ET0] 2018 done
+[ET0] 2019 done
+[ET0] 2020 done
+[ET0] 2021 done
+[ET0] 2022 done
+[ET0] 2023 done
+[ET0] 2024 done
+[ET0] 2025 done
+[ET0] 2026 done

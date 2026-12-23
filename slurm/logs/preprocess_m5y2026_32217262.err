@@ -1,0 +1,34 @@
+[ECMWF-INFO -ecprofile] /usr/bin/bash NON_INTERACTIVE on ac6-161 at 20261223_224351.430, PID: 3583991, JOBID: 32217262
+[ECMWF-INFO -ecprofile] $SCRATCH=/ec/res4/scratch/ecme4047
+[ECMWF-INFO -ecprofile] $PERM=/perm/ecme4047
+[ECMWF-INFO -ecprofile] $HPCPERM=/ec/res4/hpcperm/ecme4047
+[ECMWF-INFO -ecprofile] $TMPDIR=/etc/ecmwf/ssd/ssd1/tmpdirs/ecme4047.32217262
+[ECMWF-INFO -ecprofile] $SCRATCHDIR=/ec/res4/scratchdir/ecme4047/6/32217262
+[2026-12-23T22:44:49.174] error: *** JOB 32217262 ON ac6-161 CANCELLED AT 2026-12-23T22:44:49 DUE to SIGNAL Terminated ***
+[ECMWF-INFO -ecepilog] ----------------------------------------------------------------------------------------------------
+[ECMWF-INFO -ecepilog] This is the ECMWF job Epilogue
+[ECMWF-INFO -ecepilog] +++ Please report issues using the Support portal +++
+[ECMWF-INFO -ecepilog] +++ https://support.ecmwf.int                     +++
+[ECMWF-INFO -ecepilog] ----------------------------------------------------------------------------------------------------
+[ECMWF-INFO -ecepilog] Run at 2026-12-23T22:44:49 on ac
+[ECMWF-INFO -ecepilog] JobName                   : m5y2026
+[ECMWF-INFO -ecepilog] JobID                     : 32217262
+[ECMWF-INFO -ecepilog] Submit                    : 2026-12-23T22:43:25
+[ECMWF-INFO -ecepilog] Start                     : 2026-12-23T22:43:48
+[ECMWF-INFO -ecepilog] End                       : 2026-12-23T22:44:49
+[ECMWF-INFO -ecepilog] QueuedTime                : 23.0
+[ECMWF-INFO -ecepilog] ElapsedRaw                : 61
+[ECMWF-INFO -ecepilog] ExitCode                  : 0:0
+[ECMWF-INFO -ecepilog] DerivedExitCode           : 0:0
+[ECMWF-INFO -ecepilog] State                     : CANCELLED by 31072
+[ECMWF-INFO -ecepilog] Account                   : spitport
+[ECMWF-INFO -ecepilog] QOS                       : nf
+[ECMWF-INFO -ecepilog] User                      : ecme4047
+[ECMWF-INFO -ecepilog] StdOut                    : /etc/ecmwf/nfs/dh1_home_b/ecme4047/ALBATROSS_code/slurm/logs/preprocess_m5y2026_32217262.out
+[ECMWF-INFO -ecepilog] StdErr                    : /etc/ecmwf/nfs/dh1_home_b/ecme4047/ALBATROSS_code/slurm/logs/preprocess_m5y2026_32217262.err
+[ECMWF-INFO -ecepilog] NNodes                    : 1
+[ECMWF-INFO -ecepilog] NCPUS                     : 8
+[ECMWF-INFO -ecepilog] SBU                       : 1.157
+[ECMWF-INFO -ecepilog] jobtag                    : ecme4047-m5y2026-1x8-/etc/ecmwf/nfs/dh1_home_b/ecme4047/ALBATROSS_code/slurm/logs/preprocess_m5y2026__JOBID_.out
+[ECMWF-INFO -ecepilog] ----------------------------------------------------------------------------------------------------
+

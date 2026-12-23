@@ -1,0 +1,54 @@
+[ECMWF-INFO -ecprofile] /usr/bin/bash NON_INTERACTIVE on ac6-181 at 20261223_223825.806, PID: 1246274, JOBID: 32215932
+[ECMWF-INFO -ecprofile] $SCRATCH=/ec/res4/scratch/ecme4047
+[ECMWF-INFO -ecprofile] $PERM=/perm/ecme4047
+[ECMWF-INFO -ecprofile] $HPCPERM=/ec/res4/hpcperm/ecme4047
+[ECMWF-INFO -ecprofile] $TMPDIR=/etc/ecmwf/ssd/ssd1/tmpdirs/ecme4047.32215932
+[ECMWF-INFO -ecprofile] $SCRATCHDIR=/ec/res4/scratchdir/ecme4047/4/32215932
+2026/12/23 22:39:37 INFO  : 
+Transferred:   	          0 B / 0 B, -, 0 B/s, ETA -
+Checks:                 0 / 0, -, Listed 11000
+Elapsed time:       1m0.0s
+
+2026/12/23 22:40:37 INFO  : 
+Transferred:   	          0 B / 0 B, -, 0 B/s, ETA -
+Checks:                 0 / 0, -, Listed 16980
+Elapsed time:       2m0.0s
+
+2026/12/23 22:41:37 INFO  : 
+Transferred:   	          0 B / 0 B, -, 0 B/s, ETA -
+Checks:                 0 / 0, -, Listed 16980
+Elapsed time:       3m0.0s
+
+2026/12/23 22:42:37 INFO  : 
+Transferred:   	          0 B / 0 B, -, 0 B/s, ETA -
+Checks:                 0 / 0, -, Listed 16980
+Elapsed time:       4m0.0s
+
+[2026-12-23T22:43:07.088] error: *** JOB 32215932 ON ac6-181 CANCELLED AT 2026-12-23T22:43:07 DUE to SIGNAL Terminated ***
+[ECMWF-INFO -ecepilog] ----------------------------------------------------------------------------------------------------
+[ECMWF-INFO -ecepilog] This is the ECMWF job Epilogue
+[ECMWF-INFO -ecepilog] +++ Please report issues using the Support portal +++
+[ECMWF-INFO -ecepilog] +++ https://support.ecmwf.int                     +++
+[ECMWF-INFO -ecepilog] ----------------------------------------------------------------------------------------------------
+[ECMWF-INFO -ecepilog] Run at 2026-12-23T22:43:07 on ac
+[ECMWF-INFO -ecepilog] JobName                   : m5y2026
+[ECMWF-INFO -ecepilog] JobID                     : 32215932
+[ECMWF-INFO -ecepilog] Submit                    : 2026-12-23T22:38:06
+[ECMWF-INFO -ecepilog] Start                     : 2026-12-23T22:38:22
+[ECMWF-INFO -ecepilog] End                       : 2026-12-23T22:43:07
+[ECMWF-INFO -ecepilog] QueuedTime                : 16.0
+[ECMWF-INFO -ecepilog] ElapsedRaw                : 285
+[ECMWF-INFO -ecepilog] ExitCode                  : 0:0
+[ECMWF-INFO -ecepilog] DerivedExitCode           : 0:0
+[ECMWF-INFO -ecepilog] State                     : CANCELLED by 31072
+[ECMWF-INFO -ecepilog] Account                   : spitport
+[ECMWF-INFO -ecepilog] QOS                       : nf
+[ECMWF-INFO -ecepilog] User                      : ecme4047
+[ECMWF-INFO -ecepilog] StdOut                    : /etc/ecmwf/nfs/dh1_home_b/ecme4047/ALBATROSS_code/slurm/logs/preprocess_m5y2026_32215932.out
+[ECMWF-INFO -ecepilog] StdErr                    : /etc/ecmwf/nfs/dh1_home_b/ecme4047/ALBATROSS_code/slurm/logs/preprocess_m5y2026_32215932.err
+[ECMWF-INFO -ecepilog] NNodes                    : 1
+[ECMWF-INFO -ecepilog] NCPUS                     : 8
+[ECMWF-INFO -ecepilog] SBU                       : 5.403
+[ECMWF-INFO -ecepilog] jobtag                    : ecme4047-m5y2026-1x8-/etc/ecmwf/nfs/dh1_home_b/ecme4047/ALBATROSS_code/slurm/logs/preprocess_m5y2026__JOBID_.out
+[ECMWF-INFO -ecepilog] ----------------------------------------------------------------------------------------------------
+

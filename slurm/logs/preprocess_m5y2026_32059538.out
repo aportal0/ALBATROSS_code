@@ -1,0 +1,306 @@
+[ECMWF-INFO -sbatch] - -------------------------------------------------------------------------------------
+[ECMWF-INFO -sbatch] -  This is the ECMWF jobfilter
+[ECMWF-INFO -sbatch] -  +++ Please report issues using the Support portal +++
+[ECMWF-INFO -sbatch] -  +++ https://support.ecmwf.int                     +++
+[ECMWF-INFO -sbatch] -  /usr/local/bin/ecsbatch: size: 55091, mtime: Thu Oct  8 12:28:45 2026
+[ECMWF-INFO -sbatch] - -------------------------------------------------------------------------------------
+[ECMWF-INFO -sbatch] - Time at submit: Wed Dec 23 10:23:52 2026 (1798021432.0602877) on ac6-100.bullx:/etc/ecmwf/nfs/dh1_home_b/ecme4047/ALBATROSS_code/slurm
+[ECMWF-INFO -sbatch] - --- SLURM VARIABLES ---
+[ECMWF-INFO -sbatch] - EC_CLUSTER=ac
+[ECMWF-INFO -sbatch] - SLURM_EXPORT_ENV=ALL
+[ECMWF-INFO -sbatch] - SBATCH_EXPORT=NONE
+[ECMWF-INFO -sbatch] - -----------------------
+[ECMWF-INFO -sbatch] - jobscript: /etc/ecmwf/nfs/dh1_home_b/ecme4047/ALBATROSS_code/slurm/run_fc_parallel.slurm
+[ECMWF-INFO -sbatch] - --- SCRIPT OPTIONS ---
+[ECMWF-INFO -sbatch] - #SBATCH --job-name=m5y2026
+[ECMWF-INFO -sbatch] - #SBATCH --output=logs/preprocess_m5y2026_%j.out
+[ECMWF-INFO -sbatch] - #SBATCH --error=logs/preprocess_m5y2026_%j.err
+[ECMWF-INFO -sbatch] - #SBATCH --account=spitport
+[ECMWF-INFO -sbatch] - #SBATCH --qos=nf
+[ECMWF-INFO -sbatch] - #SBATCH --partition=gpil
+[ECMWF-INFO -sbatch] - #SBATCH --nodes=1
+[ECMWF-INFO -sbatch] - #SBATCH --ntasks=1
+[ECMWF-INFO -sbatch] - #SBATCH --time=06:00:00
+[ECMWF-INFO -sbatch] - #SBATCH --cpus-per-task=8
+[ECMWF-INFO -sbatch] - #SBATCH --mem=32G
+[ECMWF-INFO -sbatch] - -----------------------
+[ECMWF-INFO -sbatch] - --- POST-PROCESSED OPTIONS ---
+[ECMWF-INFO -sbatch] - ARG --positional=['run_fc_parallel.slurm']
+[ECMWF-INFO -sbatch] - ARG --account=spitport
+[ECMWF-INFO -sbatch] - ARG --cpus_per_task=8
+[ECMWF-INFO -sbatch] - ARG --error=logs/preprocess_m5y2026_%j.err
+[ECMWF-INFO -sbatch] - ARG --job_name=m5y2026
+[ECMWF-INFO -sbatch] - ARG --ntasks=1
+[ECMWF-INFO -sbatch] - ARG --nodes=1
+[ECMWF-INFO -sbatch] - ARG --output=logs/preprocess_m5y2026_%j.out
+[ECMWF-INFO -sbatch] - ARG --partition=gpil
+[ECMWF-INFO -sbatch] - ARG --qos=nf
+[ECMWF-INFO -sbatch] - ARG --time=06:00:00
+[ECMWF-INFO -sbatch] - ARG --mem=32G
+[ECMWF-INFO -sbatch] - ------------------------------
+[ECMWF-INFO -sbatch] - jobtag: ecme4047-m5y2026-1x8-/etc/ecmwf/nfs/dh1_home_b/ecme4047/ALBATROSS_code/slurm/logs/preprocess_m5y2026__JOBID_.out
+[ECMWF-INFO -sbatch] - ['/usr/bin/sbatch', '--account=spitport', '--cpus-per-task=8', '--error=logs/preprocess_m5y2026_%j.err', '--job-name=m5y2026', '--ntasks=1', '--nodes=1', '--output=logs/preprocess_m5y2026_%j.out', '--partition=gpil', '--qos=nf', '--time=06:00:00', '--mem=32G', '--licenses=h2resw01', '--export=EC_user_time_limit=06:00:00', '/etc/ecmwf/nfs/dh1_home_b/ecme4047/ALBATROSS_code/slurm/run_fc_parallel.slurm']
+[ECMWF-INFO -sbatch] - sbatch executed on ac
+[ECMWF-INFO -sbatch] - Job queued on ac using method local
+[ECMWF-INFO -sbatch] - Submitted batch job 32059538
+WARNING: The MAMBA_ROOT_PREFIX environment variable is not set.
+WARNING: This is required for mamba to work correctly as of 2.0.
+WARNING: 
+WARNING: For now, we are setting 'MAMBA_ROOT_PREFIX' to '/usr/local/apps/conda/26.1.1-3'.
+WARNING: 
+WARNING: Please make sure this is consistent with your installation or alternatively (by order of preference):
+WARNING:   - rerun 'mamba shell init' to initialize mamba for your current shell
+WARNING:   - manually set 'MAMBA_ROOT_PREFIX' to the root of your installation in your shell profile script.
+WARNING:   - use the '-r,--root-prefix' CLI option when calling mamba.
+WARNING: 
+WARNING: This message originates from /usr/local/apps/conda/26.1.1-3/etc/profile.d/mamba.sh
+[1798021466.676982] [ac6-179:767769:0]           gdaki.c:1227 UCX  ERROR cuDeviceGetCount(&cuda_dev_count) failed: initialization error
+[1798021466.699782] [ac6-179:767769:0]        ib_iface.c:2085 UCX  WARN  ibv_query_port_speed(mlx5_0:1/IB, port_num=1) failed: Protocol not supported
+[1798021466.702159] [ac6-179:767769:0]        ib_iface.c:2085 UCX  WARN  ibv_query_port_speed(mlx5_0:1/IB, port_num=1) failed: Protocol not supported
+[1798021466.723863] [ac6-179:767769:0]        ib_iface.c:2085 UCX  WARN  ibv_query_port_speed(mlx5_0:1/IB, port_num=1) failed: Protocol not supported
+[1798021466.727500] [ac6-179:767769:0]        ib_iface.c:2085 UCX  WARN  ibv_query_port_speed(mlx5_0:1/IB, port_num=1) failed: Protocol not supported
+[1798021466.731185] [ac6-179:767769:0]        ib_iface.c:2085 UCX  WARN  ibv_query_port_speed(mlx5_0:1/IB, port_num=1) failed: Protocol not supported
+[1798021466.742712] [ac6-179:767769:0]        ib_iface.c:2085 UCX  WARN                ibv_query_port_speed(mlx5_0:1/IB, port_num=1) failed: Protocol not supported
+[1798021466.742737] [ac6-179:767769:0]        ib_iface.c:2085 UCX  WARN                ibv_query_port_speed(mlx5_0:1/IB, port_num=1) failed: Protocol not supported
+[1798021466.752330] [ac6-179:767769:0]        ib_iface.c:2085 UCX  WARN                ibv_query_port_speed(mlx5_0:1/IB, port_num=1) failed: Protocol not supported
+[1798021466.752385] [ac6-179:767769:0]        ib_iface.c:2085 UCX  WARN                ibv_query_port_speed(mlx5_0:1/IB, port_num=1) failed: Protocol not supported
+[1798021466.752485] [ac6-179:767769:0]        ib_iface.c:2085 UCX  WARN                ibv_query_port_speed(mlx5_0:1/IB, port_num=1) failed: Protocol not supported
+[1798021466.752520] [ac6-179:767769:0]        ib_iface.c:2085 UCX  WARN                ibv_query_port_speed(mlx5_0:1/IB, port_num=1) failed: Protocol not supported
+[1798021466.752573] [ac6-179:767769:0]        ib_iface.c:2085 UCX  WARN              ibv_query_port_speed(mlx5_0:1/IB, port_num=1) failed: Protocol not supported
+[1798021466.752614] [ac6-179:767769:0]        ib_iface.c:2085 UCX  WARN                  ibv_query_port_speed(mlx5_0:1/IB, port_num=1) failed: Protocol not supported
+[1798021466.752957] [ac6-179:767769:0]        ib_iface.c:2085 UCX  WARN              ibv_query_port_speed(mlx5_0:1/IB, port_num=1) failed: Protocol not supported
+[1798021466.752994] [ac6-179:767769:0]        ib_iface.c:2085 UCX  WARN                  ibv_query_port_speed(mlx5_0:1/IB, port_num=1) failed: Protocol not supported
+Saved /ec/res4/scratch/ecme4047/C3S_seasonal/ecmwf51/24h/init_04/mx2t24/regridded_ERA5-Land/mx2t24_24h_ecmwf51_init202604_Madagascar_res_ERA5-Land_patch.nc
+Saved /ec/res4/scratch/ecme4047/C3S_seasonal/ecmwf51/24h/init_04/mn2t24/regridded_ERA5-Land/mn2t24_24h_ecmwf51_init202604_Madagascar_res_ERA5-Land_patch.nc
+Saved /ec/res4/scratch/ecme4047/C3S_seasonal/ecmwf51/24h/init_04/tp/regridded_ERA5-Land/tp_24h_ecmwf51_init202604_Madagascar_res_ERA5-Land_patch.nc
+dask local_directory: /etc/ecmwf/ssd/ssd1/tmpdirs/ecme4047.32059538
+dask: <Client: 'tcp://127.0.0.1:40275' processes=8 threads=8, memory=29.80 GiB>
+variables to run: ['pr', 'tmax', 'tmin']
+
+======================================================================
+=== pr ===
+======================================================================
+forecast files: 30 train, 1 verif
+
+=== lead 0 -- target month 04 (year offset 0) ===
+  percentiles: LOADED qdm_percentiles_tp_init04_mon04_train1993-2022_nq50_Madagascar.nc (xm/xo (50, 159, 90)) -- obs and forecast pooling SKIPPED
+  target     {'init_year': 1, 'forecast_period': 20, 'number': 50, 'lat': 159, 'lon': 90}
+  grid 159 x 90; target 1 x 20 x 50
+    strip lat 0:20 done (1800 cells), block (20, 90, 1, 20, 50)
+    strip lat 20:40 done (1800 cells), block (20, 90, 1, 20, 50)
+    strip lat 40:60 done (1800 cells), block (20, 90, 1, 20, 50)
+    strip lat 60:80 done (1800 cells), block (20, 90, 1, 20, 50)
+    strip lat 80:100 done (1800 cells), block (20, 90, 1, 20, 50)
+    strip lat 100:120 done (1800 cells), block (20, 90, 1, 20, 50)
+    strip lat 120:140 done (1800 cells), block (20, 90, 1, 20, 50)
+    strip lat 140:159 done (1710 cells), block (19, 90, 1, 20, 50)
+  corrected array (1, 20, 50, 159, 90)
+  wrote /ec/res4/scratch/ecme4047/C3S_seasonal/ecmwf51/24h/init_04/tp/calibrated_MSWEP/tp_24h_mon04_init04_2026_Madagascar_res_ERA5-Land_qdm_MSWEP.nc
+
+=== lead 1 -- target month 05 (year offset 0) ===
+  percentiles: LOADED qdm_percentiles_tp_init04_mon05_train1993-2022_nq50_Madagascar.nc (xm/xo (50, 159, 90)) -- obs and forecast pooling SKIPPED
+  target     {'init_year': 1, 'forecast_period': 31, 'number': 50, 'lat': 159, 'lon': 90}
+  grid 159 x 90; target 1 x 31 x 50
+    strip lat 0:20 done (1800 cells), block (20, 90, 1, 31, 50)
+    strip lat 20:40 done (1800 cells), block (20, 90, 1, 31, 50)
+    strip lat 40:60 done (1800 cells), block (20, 90, 1, 31, 50)
+    strip lat 60:80 done (1800 cells), block (20, 90, 1, 31, 50)
+    strip lat 80:100 done (1800 cells), block (20, 90, 1, 31, 50)
+    strip lat 100:120 done (1800 cells), block (20, 90, 1, 31, 50)
+    strip lat 120:140 done (1800 cells), block (20, 90, 1, 31, 50)
+    strip lat 140:159 done (1710 cells), block (19, 90, 1, 31, 50)
+  corrected array (1, 31, 50, 159, 90)
+  wrote /ec/res4/scratch/ecme4047/C3S_seasonal/ecmwf51/24h/init_04/tp/calibrated_MSWEP/tp_24h_mon05_init04_2026_Madagascar_res_ERA5-Land_qdm_MSWEP.nc
+
+=== lead 2 -- target month 06 (year offset 0) ===
+  percentiles: LOADED qdm_percentiles_tp_init04_mon06_train1993-2022_nq50_Madagascar.nc (xm/xo (50, 159, 90)) -- obs and forecast pooling SKIPPED
+  target     {'init_year': 1, 'forecast_period': 30, 'number': 50, 'lat': 159, 'lon': 90}
+  grid 159 x 90; target 1 x 30 x 50
+    strip lat 0:20 done (1800 cells), block (20, 90, 1, 30, 50)
+    strip lat 20:40 done (1800 cells), block (20, 90, 1, 30, 50)
+    strip lat 40:60 done (1800 cells), block (20, 90, 1, 30, 50)
+    strip lat 60:80 done (1800 cells), block (20, 90, 1, 30, 50)
+    strip lat 80:100 done (1800 cells), block (20, 90, 1, 30, 50)
+    strip lat 100:120 done (1800 cells), block (20, 90, 1, 30, 50)
+    strip lat 120:140 done (1800 cells), block (20, 90, 1, 30, 50)
+    strip lat 140:159 done (1710 cells), block (19, 90, 1, 30, 50)
+  corrected array (1, 30, 50, 159, 90)
+  wrote /ec/res4/scratch/ecme4047/C3S_seasonal/ecmwf51/24h/init_04/tp/calibrated_MSWEP/tp_24h_mon06_init04_2026_Madagascar_res_ERA5-Land_qdm_MSWEP.nc
+
+=== lead 3 -- target month 07 (year offset 0) ===
+  percentiles: LOADED qdm_percentiles_tp_init04_mon07_train1993-2022_nq50_Madagascar.nc (xm/xo (50, 159, 90)) -- obs and forecast pooling SKIPPED
+  target     {'init_year': 1, 'forecast_period': 31, 'number': 50, 'lat': 159, 'lon': 90}
+  grid 159 x 90; target 1 x 31 x 50
+    strip lat 0:20 done (1800 cells), block (20, 90, 1, 31, 50)
+    strip lat 20:40 done (1800 cells), block (20, 90, 1, 31, 50)
+    strip lat 40:60 done (1800 cells), block (20, 90, 1, 31, 50)
+    strip lat 60:80 done (1800 cells), block (20, 90, 1, 31, 50)
+    strip lat 80:100 done (1800 cells), block (20, 90, 1, 31, 50)
+    strip lat 100:120 done (1800 cells), block (20, 90, 1, 31, 50)
+    strip lat 120:140 done (1800 cells), block (20, 90, 1, 31, 50)
+    strip lat 140:159 done (1710 cells), block (19, 90, 1, 31, 50)
+  corrected array (1, 31, 50, 159, 90)
+  wrote /ec/res4/scratch/ecme4047/C3S_seasonal/ecmwf51/24h/init_04/tp/calibrated_MSWEP/tp_24h_mon07_init04_2026_Madagascar_res_ERA5-Land_qdm_MSWEP.nc
+pr: done
+
+======================================================================
+=== tmax ===
+======================================================================
+forecast files: 30 train, 1 verif
+
+=== lead 0 -- target month 04 (year offset 0) ===
+  percentiles: LOADED qdm_percentiles_mx2t24_init04_mon04_train1993-2022_nq50_Madagascar.nc (xm/xo (50, 159, 90)) -- obs and forecast pooling SKIPPED
+  target     {'init_year': 1, 'forecast_period': 20, 'number': 50, 'lat': 159, 'lon': 90}
+  grid 159 x 90; target 1 x 20 x 50
+    strip lat 0:20 done (1800 cells), block (20, 90, 1, 20, 50)
+    strip lat 20:40 done (1800 cells), block (20, 90, 1, 20, 50)
+    strip lat 40:60 done (1800 cells), block (20, 90, 1, 20, 50)
+    strip lat 60:80 done (1800 cells), block (20, 90, 1, 20, 50)
+    strip lat 80:100 done (1800 cells), block (20, 90, 1, 20, 50)
+    strip lat 100:120 done (1800 cells), block (20, 90, 1, 20, 50)
+    strip lat 120:140 done (1800 cells), block (20, 90, 1, 20, 50)
+    strip lat 140:159 done (1710 cells), block (19, 90, 1, 20, 50)
+  corrected array (1, 20, 50, 159, 90)
+  wrote /ec/res4/scratch/ecme4047/C3S_seasonal/ecmwf51/24h/init_04/mx2t24/calibrated_ERA5-Land/mx2t24_24h_mon04_init04_2026_Madagascar_res_ERA5-Land_qdm_ERA5-Land.nc
+
+=== lead 1 -- target month 05 (year offset 0) ===
+  percentiles: LOADED qdm_percentiles_mx2t24_init04_mon05_train1993-2022_nq50_Madagascar.nc (xm/xo (50, 159, 90)) -- obs and forecast pooling SKIPPED
+  target     {'init_year': 1, 'forecast_period': 31, 'number': 50, 'lat': 159, 'lon': 90}
+  grid 159 x 90; target 1 x 31 x 50
+    strip lat 0:20 done (1800 cells), block (20, 90, 1, 31, 50)
+    strip lat 20:40 done (1800 cells), block (20, 90, 1, 31, 50)
+    strip lat 40:60 done (1800 cells), block (20, 90, 1, 31, 50)
+    strip lat 60:80 done (1800 cells), block (20, 90, 1, 31, 50)
+    strip lat 80:100 done (1800 cells), block (20, 90, 1, 31, 50)
+    strip lat 100:120 done (1800 cells), block (20, 90, 1, 31, 50)
+    strip lat 120:140 done (1800 cells), block (20, 90, 1, 31, 50)
+    strip lat 140:159 done (1710 cells), block (19, 90, 1, 31, 50)
+  corrected array (1, 31, 50, 159, 90)
+  wrote /ec/res4/scratch/ecme4047/C3S_seasonal/ecmwf51/24h/init_04/mx2t24/calibrated_ERA5-Land/mx2t24_24h_mon05_init04_2026_Madagascar_res_ERA5-Land_qdm_ERA5-Land.nc
+
+=== lead 2 -- target month 06 (year offset 0) ===
+  percentiles: LOADED qdm_percentiles_mx2t24_init04_mon06_train1993-2022_nq50_Madagascar.nc (xm/xo (50, 159, 90)) -- obs and forecast pooling SKIPPED
+  target     {'init_year': 1, 'forecast_period': 30, 'number': 50, 'lat': 159, 'lon': 90}
+  grid 159 x 90; target 1 x 30 x 50
+    strip lat 0:20 done (1800 cells), block (20, 90, 1, 30, 50)
+    strip lat 20:40 done (1800 cells), block (20, 90, 1, 30, 50)
+    strip lat 40:60 done (1800 cells), block (20, 90, 1, 30, 50)
+    strip lat 60:80 done (1800 cells), block (20, 90, 1, 30, 50)
+    strip lat 80:100 done (1800 cells), block (20, 90, 1, 30, 50)
+    strip lat 100:120 done (1800 cells), block (20, 90, 1, 30, 50)
+    strip lat 120:140 done (1800 cells), block (20, 90, 1, 30, 50)
+    strip lat 140:159 done (1710 cells), block (19, 90, 1, 30, 50)
+  corrected array (1, 30, 50, 159, 90)
+  wrote /ec/res4/scratch/ecme4047/C3S_seasonal/ecmwf51/24h/init_04/mx2t24/calibrated_ERA5-Land/mx2t24_24h_mon06_init04_2026_Madagascar_res_ERA5-Land_qdm_ERA5-Land.nc
+
+=== lead 3 -- target month 07 (year offset 0) ===
+  percentiles: LOADED qdm_percentiles_mx2t24_init04_mon07_train1993-2022_nq50_Madagascar.nc (xm/xo (50, 159, 90)) -- obs and forecast pooling SKIPPED
+  target     {'init_year': 1, 'forecast_period': 31, 'number': 50, 'lat': 159, 'lon': 90}
+  grid 159 x 90; target 1 x 31 x 50
+    strip lat 0:20 done (1800 cells), block (20, 90, 1, 31, 50)
+    strip lat 20:40 done (1800 cells), block (20, 90, 1, 31, 50)
+    strip lat 40:60 done (1800 cells), block (20, 90, 1, 31, 50)
+    strip lat 60:80 done (1800 cells), block (20, 90, 1, 31, 50)
+    strip lat 80:100 done (1800 cells), block (20, 90, 1, 31, 50)
+    strip lat 100:120 done (1800 cells), block (20, 90, 1, 31, 50)
+    strip lat 120:140 done (1800 cells), block (20, 90, 1, 31, 50)
+    strip lat 140:159 done (1710 cells), block (19, 90, 1, 31, 50)
+  corrected array (1, 31, 50, 159, 90)
+  wrote /ec/res4/scratch/ecme4047/C3S_seasonal/ecmwf51/24h/init_04/mx2t24/calibrated_ERA5-Land/mx2t24_24h_mon07_init04_2026_Madagascar_res_ERA5-Land_qdm_ERA5-Land.nc
+tmax: done
+
+======================================================================
+=== tmin ===
+======================================================================
+forecast files: 30 train, 1 verif
+
+=== lead 0 -- target month 04 (year offset 0) ===
+  percentiles: LOADED qdm_percentiles_mn2t24_init04_mon04_train1993-2022_nq50_Madagascar.nc (xm/xo (50, 159, 90)) -- obs and forecast pooling SKIPPED
+  target     {'init_year': 1, 'forecast_period': 20, 'number': 50, 'lat': 159, 'lon': 90}
+  grid 159 x 90; target 1 x 20 x 50
+    strip lat 0:20 done (1800 cells), block (20, 90, 1, 20, 50)
+    strip lat 20:40 done (1800 cells), block (20, 90, 1, 20, 50)
+    strip lat 40:60 done (1800 cells), block (20, 90, 1, 20, 50)
+    strip lat 60:80 done (1800 cells), block (20, 90, 1, 20, 50)
+    strip lat 80:100 done (1800 cells), block (20, 90, 1, 20, 50)
+    strip lat 100:120 done (1800 cells), block (20, 90, 1, 20, 50)
+    strip lat 120:140 done (1800 cells), block (20, 90, 1, 20, 50)
+    strip lat 140:159 done (1710 cells), block (19, 90, 1, 20, 50)
+  corrected array (1, 20, 50, 159, 90)
+  wrote /ec/res4/scratch/ecme4047/C3S_seasonal/ecmwf51/24h/init_04/mn2t24/calibrated_ERA5-Land/mn2t24_24h_mon04_init04_2026_Madagascar_res_ERA5-Land_qdm_ERA5-Land.nc
+
+=== lead 1 -- target month 05 (year offset 0) ===
+  percentiles: LOADED qdm_percentiles_mn2t24_init04_mon05_train1993-2022_nq50_Madagascar.nc (xm/xo (50, 159, 90)) -- obs and forecast pooling SKIPPED
+  target     {'init_year': 1, 'forecast_period': 31, 'number': 50, 'lat': 159, 'lon': 90}
+  grid 159 x 90; target 1 x 31 x 50
+    strip lat 0:20 done (1800 cells), block (20, 90, 1, 31, 50)
+    strip lat 20:40 done (1800 cells), block (20, 90, 1, 31, 50)
+    strip lat 40:60 done (1800 cells), block (20, 90, 1, 31, 50)
+    strip lat 60:80 done (1800 cells), block (20, 90, 1, 31, 50)
+    strip lat 80:100 done (1800 cells), block (20, 90, 1, 31, 50)
+    strip lat 100:120 done (1800 cells), block (20, 90, 1, 31, 50)
+    strip lat 120:140 done (1800 cells), block (20, 90, 1, 31, 50)
+    strip lat 140:159 done (1710 cells), block (19, 90, 1, 31, 50)
+  corrected array (1, 31, 50, 159, 90)
+  wrote /ec/res4/scratch/ecme4047/C3S_seasonal/ecmwf51/24h/init_04/mn2t24/calibrated_ERA5-Land/mn2t24_24h_mon05_init04_2026_Madagascar_res_ERA5-Land_qdm_ERA5-Land.nc
+
+=== lead 2 -- target month 06 (year offset 0) ===
+  percentiles: LOADED qdm_percentiles_mn2t24_init04_mon06_train1993-2022_nq50_Madagascar.nc (xm/xo (50, 159, 90)) -- obs and forecast pooling SKIPPED
+  target     {'init_year': 1, 'forecast_period': 30, 'number': 50, 'lat': 159, 'lon': 90}
+  grid 159 x 90; target 1 x 30 x 50
+    strip lat 0:20 done (1800 cells), block (20, 90, 1, 30, 50)
+    strip lat 20:40 done (1800 cells), block (20, 90, 1, 30, 50)
+    strip lat 40:60 done (1800 cells), block (20, 90, 1, 30, 50)
+    strip lat 60:80 done (1800 cells), block (20, 90, 1, 30, 50)
+    strip lat 80:100 done (1800 cells), block (20, 90, 1, 30, 50)
+    strip lat 100:120 done (1800 cells), block (20, 90, 1, 30, 50)
+    strip lat 120:140 done (1800 cells), block (20, 90, 1, 30, 50)
+    strip lat 140:159 done (1710 cells), block (19, 90, 1, 30, 50)
+  corrected array (1, 30, 50, 159, 90)
+  wrote /ec/res4/scratch/ecme4047/C3S_seasonal/ecmwf51/24h/init_04/mn2t24/calibrated_ERA5-Land/mn2t24_24h_mon06_init04_2026_Madagascar_res_ERA5-Land_qdm_ERA5-Land.nc
+
+=== lead 3 -- target month 07 (year offset 0) ===
+  percentiles: LOADED qdm_percentiles_mn2t24_init04_mon07_train1993-2022_nq50_Madagascar.nc (xm/xo (50, 159, 90)) -- obs and forecast pooling SKIPPED
+  target     {'init_year': 1, 'forecast_period': 31, 'number': 50, 'lat': 159, 'lon': 90}
+  grid 159 x 90; target 1 x 31 x 50
+    strip lat 0:20 done (1800 cells), block (20, 90, 1, 31, 50)
+    strip lat 20:40 done (1800 cells), block (20, 90, 1, 31, 50)
+    strip lat 40:60 done (1800 cells), block (20, 90, 1, 31, 50)
+    strip lat 60:80 done (1800 cells), block (20, 90, 1, 31, 50)
+    strip lat 80:100 done (1800 cells), block (20, 90, 1, 31, 50)
+    strip lat 100:120 done (1800 cells), block (20, 90, 1, 31, 50)
+    strip lat 120:140 done (1800 cells), block (20, 90, 1, 31, 50)
+    strip lat 140:159 done (1710 cells), block (19, 90, 1, 31, 50)
+  corrected array (1, 31, 50, 159, 90)
+  wrote /ec/res4/scratch/ecme4047/C3S_seasonal/ecmwf51/24h/init_04/mn2t24/calibrated_ERA5-Land/mn2t24_24h_mon07_init04_2026_Madagascar_res_ERA5-Land_qdm_ERA5-Land.nc
+tmin: done
+[mn2t24] init 4 -> target months [4, 5, 6, 7]
+init 04/2026, domain 'both'
+the new year is read as a single year, unshifted; each window's PARAMETERS follow the hindcast rule
+
+--- window [-1, 0, 1] ---
+  fit family: 1993-2025
+  lead -1 -> 2026-03  (obs)
+  lead  0 -> 2026-04  (forecast)
+  lead  1 -> 2026-05  (forecast)
+  [MISSING] fit parameters (map)
+            /ec/res4/scratch/ecme4047/C3S_seasonal/ecmwf51/monthly/init_06/SPEI/fitparams_Mod-Hargreaves_lead-101_init04_1993-2025_Madagascar.nc
+  [MISSING] fit parameters (box)
+            /ec/res4/scratch/ecme4047/C3S_seasonal/ecmwf51/monthly/init_06/SPEI/fitparams_Mod-Hargreaves_lead-101_init04_1993-2025_Madagascar_Tamatave.nc
+  [MISSING] forecast precip 2026
+            /ec/res4/scratch/ecme4047/C3S_seasonal/ecmwf51/monthly/init_04/tp/tp_monthly_lead0-3_init04_2026_Madagascar_res_ERA5-Land_qdm_MSWEP.nc
+  [MISSING] forecast tmax 2026
+            /ec/res4/scratch/ecme4047/C3S_seasonal/ecmwf51/monthly/init_04/mx2t24/mx2t24_monthly_lead0-3_init04_2026_Madagascar_res_ERA5-Land_qdm_ERA5-Land.nc
+  [MISSING] forecast tmin 2026
+            /ec/res4/scratch/ecme4047/C3S_seasonal/ecmwf51/monthly/init_04/mn2t24/mn2t24_monthly_lead0-3_init04_2026_Madagascar_res_ERA5-Land_qdm_ERA5-Land.nc
+  [found  ] obs tmin 2026
+            /ec/res4/scratch/ecme4047/ERA5-Land/t2m/monthly/t2m_minimum_monthly_2026.nc
+  [found  ] obs tmax 2026
+            /ec/res4/scratch/ecme4047/ERA5-Land/t2m/monthly/t2m_maximum_monthly_2026.nc
+  [found  ] obs precipitation (cached multi-year)
+            /ec/res4/scratch/ecme4047/MSWEP/MSWEP_V316_test/Past/Monthly/regridded_ERA5-Land/precip_monthly_1993-2024_Madagascar.nc
+  [found  ] obs precipitation (cached multi-year)
+            /ec/res4/scratch/ecme4047/MSWEP/MSWEP_V316_test/Past/Monthly/regridded_ERA5-Land/precip_monthly_1993-2025_Madagascar.nc
+  [found  ] obs precipitation (cached multi-year)
+            /ec/res4/scratch/ecme4047/MSWEP/MSWEP_V316_test/Past/Monthly/regridded_ERA5-Land/precip_monthly_1993-2026_Madagascar.nc
+
