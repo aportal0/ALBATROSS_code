@@ -29,7 +29,7 @@ MODEL = "ecmwf51"
 BOX_NAME = "Tamatave"
 WINDOW = 3                       # SPEI accumulation, for the labels
 
-LEADS = (0, 1, 2)                # the fixed lead window; (-1, 0, 1) -> "-101"
+LEADS = (1, 2, 3)                # the fixed lead window; (-1, 0, 1) -> "-101"
 LEAD_STR = "".join(str(l) for l in LEADS)
 INIT_MONTHS = range(1, 13)
 YEARS = (1993, 2025)             # span in the score file names
@@ -37,7 +37,7 @@ YEARS = (1993, 2025)             # span in the score file names
 # x-axis: "init" (month the forecast starts) or "target" (end of window)
 X_AXIS = "init"
 
-ROOT = "/ec/res4/scratch/ecme4047/C3S_seasonal/ecmwf51/monthly"
+ROOT = "/home/alice/Desktop/UniBo/data/C3S_seasonal/ecmwf51/monthly"
 FIG_DIR = Path("/home/alice/Desktop/UniBo/figures/SPEI")
 
 DET_SCORES = [("corr", "Pearson r"), ("rmse", "RMSE"),
