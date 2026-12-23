@@ -17,7 +17,7 @@ import numpy as np
 import xarray as xr
 
 # ---------------------------------------------------------------- parameters
-INIT_MONTH = int(os.environ.get("INIT_MONTH", 1))  
+INIT_MONTH = int(os.environ.get("INIT_MONTH", 2))  
 country    = "Madagascar"
 year_range = [1994, 2026]
 variables  = ["mn2t24", "mx2t24", "tp"]

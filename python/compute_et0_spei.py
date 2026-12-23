@@ -31,8 +31,8 @@ import functions_spei as fSPEI
 # --------------------------------------------------------------------------
 
 # --- which branches to run -------------------------------------------------
-RUN_OBS = False           # observations: ERA5-Land + MSWEP -> SPEI
-RUN_FORECAST = True     # calibrated seasonal forecasts -> forecast SPEI
+RUN_OBS = True           # observations: ERA5-Land + MSWEP -> SPEI
+RUN_FORECAST = False      # calibrated seasonal forecasts -> forecast SPEI
 
 # "Hargreaves", "Mod-Hargreaves", or "both" (runs the SPEI chain twice).
 METHOD = "Mod-Hargreaves"
@@ -79,12 +79,12 @@ YEARS = (1993, 2026)
 SCALES = [3]
 
 FORCE_REGRID = False     # True to ignore cached regridding weights
-FORCE_RECOMPUTE = False  # True to ignore saved precip and et0 files
+FORCE_RECOMPUTE = True  # True to ignore saved precip and et0 files
 
 
 # --- forecast branch -------------------------------------------------------
 # The init month whose seasonal run is used, 1..12.
-INIT_MONTH = int(os.environ.get("INIT_MONTH", 1))
+INIT_MONTH = int(os.environ.get("INIT_MONTH", 2))
 
 # The hindcast span in the monthly forecast FILENAMES. This is the file
 # naming span, not the analysis span -- monthly_mean.py writes whatever
@@ -170,7 +170,7 @@ def main() -> int:
                 paths, COUNTRY, YEARS, methods, force_regrid=FORCE_REGRID)
 
             for method in methods:
-                et0_renamed = et0[method].rename(method="ET0")
+                et0_renamed = et0[method].rename("ET0")
                 et0_renamed.to_netcdf(et0_names[method])
                 print(f"[ET0] wrote {method} multi-year file", flush=True)
 

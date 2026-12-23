@@ -12,8 +12,10 @@ such stack, so each lead is read from wherever its month lives:
 
     init 06/2026, leads (0, 1, 2)   -> Jun, Jul, Aug 2026   all forecast
     init 06/2026, leads (1, 2, 3)   -> Jul, Aug, Sep 2026   all forecast
-    init 06/2026, leads (-1, 0, 1)  -> May, Jun, Jul 2026   all forecast
+    init 06/2026, leads (-1, 0, 1)  -> May 2026 obs, Jun-Jul 2026 forecast
     init 01/2026, leads (-1, 0, 1)  -> Dec 2025 obs, Jan-Feb 2026 forecast
+    init 12/2026, leads (0, 1, 2)   -> Dec 2026, Jan-Feb 2027, all read from
+                                       the init-12/2026 forecast file
 
 The parameters are NOT refitted. Each window reads the fitparams file named
 for ITS OWN family in PATH_PARAMS, so a window that crosses the year boundary
@@ -160,8 +162,31 @@ def report(path, what):
     return ok
 
 
+def report_month(path, what, year, month):
+    """Say whether an obs file really holds data for one month."""
+    if not os.path.exists(path):
+        return False
+    with xr.open_dataset(path) as ds:
+        tname = "time" if "time" in ds.variables else "valid_time"
+        t = ds[tname].values.astype("datetime64[M]")
+        idx = np.flatnonzero(t == np.datetime64(f"{year}-{month:02d}"))
+        name = next(v for v in ds.data_vars if tname in ds[v].dims)
+        ok = idx.size > 0 and bool(
+            np.isfinite(ds[name].isel({tname: idx}).values).any())
+        last = str(t.max())
+    print(f"  [{'data ok' if ok else 'NO DATA'}] obs {what} "
+          f"{year}-{month:02d} (file ends {last}) "
+          f"{os.path.basename(path)}", flush=True)
+    return ok
+
+
 def check_inputs(leads):
-    """Print every input a window will touch, before anything is opened."""
+    """Print every input a window will touch, before anything is opened.
+
+    Returns the observed months that are missing, as a list of strings;
+    an empty list means the window can be computed.
+    """
+    no_obs = []
     print(f"\n--- window {list(leads)} ---", flush=True)
     y0, y1 = fit_span(leads)
     print(f"  fit family: {y0}-{y1}", flush=True)
@@ -176,11 +201,10 @@ def check_inputs(leads):
     if DOMAIN in ("box", "both"):
         report(params_path(leads, "box"), "fit parameters (box)")
 
-    fc_years = sorted({lead_year_month(l)[0]
-                       for l in leads if l >= 0})
-    for y in fc_years:
-        for kind in ("precip", "tmax", "tmin"):
-            report(new_forecast_file(kind, y), f"forecast {kind} {y}")
+    # One file per variable, named for the INIT year. Its leads may run into
+    # the next calendar year (init 12/2026, lead 1 = Jan 2027).
+    for kind in ("precip", "tmax", "tmin"):
+        report(new_forecast_file(kind), f"forecast {kind}, init {INIT_YEAR}")
 
     neg = [l for l in leads if l < 0]
     if neg:
@@ -200,7 +224,20 @@ def check_inputs(leads):
             print(f"  [MISSING] obs precipitation in {paths['precip']}\n"
                   f"            no precip_monthly_*_{COUNTRY}.nc; run with "
                   f"RUN_OBS=True once to create it", flush=True)
+
+        # A file can exist and still lack the month, so check the content.
+        for l in neg:
+            y, m = lead_year_month(l)
+            for kind, tag in (("tmin", "minimum"), ("tmax", "maximum")):
+                if not report_month(
+                        f"{paths['t2m']}t2m_{tag}_monthly_{y}.nc",
+                        kind, y, m):
+                    no_obs.append(f"{kind} {y}-{m:02d}")
+            # load_obs_monthly reads the LAST file of the sorted list
+            if not precip or not report_month(precip[-1], "precip", y, m):
+                no_obs.append(f"precip {y}-{m:02d}")
     print(flush=True)
+    return no_obs
 
 
 # ----------------------------------------------------------------------
@@ -217,14 +254,8 @@ def build_balance(leads):
     paths = fSPEI.resolve_paths(COUNTRY)
     leads = [int(l) for l in leads]
 
-    # the forecast file's own leads, for this single year
-    fc_years = sorted({lead_year_month(l)[0] for l in leads if l >= 0})
-    if len(fc_years) > 1:
-        raise SystemExit(f"window {leads} spans forecast years {fc_years}; "
-                         f"the new-year files hold one year each")
-    fc_year = fc_years[0] if fc_years else INIT_YEAR
-
-    with xr.open_dataset(new_forecast_file("precip", fc_year)) as ds:
+    # The file is named for the INIT year, whatever year its leads fall in.
+    with xr.open_dataset(new_forecast_file("precip")) as ds:
         file_leads = [int(l) for l in ds["lead"].values]
 
     # what the balance needs: the file's leads, plus the negative ones
@@ -233,7 +264,7 @@ def build_balance(leads):
 
     return fSPEI.forecast_balance_monthly(
         PATH_NEW_FCST_ROOT, COUNTRY, INIT_MONTH, METHOD,
-        years=year_pair(fc_year),
+        years=year_pair(INIT_YEAR),
         leads=want, lsm=None, verbose=True, paths=paths)
 
 
@@ -365,10 +396,16 @@ def main() -> int:
 
     os.makedirs(OUT_DIR, exist_ok=True)
     written = []
+    skipped = []
 
     for window in WINDOWS:
         leads = sorted(int(l) for l in window)
-        check_inputs(leads)
+        no_obs = check_inputs(leads)
+        if no_obs:
+            print(f"  SKIPPED window {leads}: no observations for "
+                  f"{', '.join(no_obs)}; nothing written", flush=True)
+            skipped.append(leads)
+            continue
 
         balance = build_balance(leads)
         accum = window_accum(balance, leads)
@@ -396,6 +433,8 @@ def main() -> int:
                   f"finite", flush=True)
 
     print(f"\n{len(written)} file(s) written", flush=True)
+    if skipped:
+        print(f"skipped for missing observations: {skipped}", flush=True)
     return 0
 
 
