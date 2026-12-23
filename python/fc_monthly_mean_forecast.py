@@ -37,22 +37,22 @@ SCRATCH = "/ec/res4/scratch/ecme4047/C3S_seasonal/ecmwf51"
 OBS_CFG = {
     "tp": {
         "path": ("/ec/res4/scratch/ecme4047/MSWEP/MSWEP_V316_test/Past/Daily/"
-                 "regridded_ERA5-Land/precip_daily_{INIT_YEAR}{mon:02d}_{country}"
+                 "regridded_ERA5-Land/precip_daily_{year}{mon:02d}_{country}"
                  "_res_ERA5-Land.nc"),
         "var": "precipitation", "time": "time",
         "lat": "lat", "lon": "lon",
         "same_grid": True,          # extent already matches the forecast
     },
     "mn2t24": {
-        "path": ("/ec/res4/scratch/ecme4047/ERA5-Land/t2m/daily/{INIT_YEAR}/"
-                 "t2m_daily_minimum_{INIT_YEAR}{mon:02d}.nc"),
+        "path": ("/ec/res4/scratch/ecme4047/ERA5-Land/t2m/daily/{year}/"
+                 "t2m_daily_minimum_{year}{mon:02d}.nc"),
         "var": "t2m", "time": "valid_time",
         "lat": "latitude", "lon": "longitude",
         "same_grid": False,         # Africa domain -> cut to forecast box
     },
     "mx2t24": {
-        "path": ("/ec/res4/scratch/ecme4047/ERA5-Land/t2m/daily/{INIT_YEAR}/"
-                 "t2m_daily_maximum_{INIT_YEAR}{mon:02d}.nc"),
+        "path": ("/ec/res4/scratch/ecme4047/ERA5-Land/t2m/daily/{year}/"
+                 "t2m_daily_maximum_{year}{mon:02d}.nc"),
         "var": "t2m", "time": "valid_time",
         "lat": "latitude", "lon": "longitude",
         "same_grid": False,

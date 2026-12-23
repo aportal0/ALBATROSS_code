@@ -46,7 +46,7 @@ BOX_NAME = "Tamatave"
 # this one year, and the module renders a one-year pair as "2026" rather
 # than "2026-2026".
 INIT_YEAR = int(os.environ.get("INIT_YEAR", 2026))
-INIT_MONTH = int(os.environ.get("INIT_MONTH", 6))
+INIT_MONTH = int(os.environ.get("INIT_MONTH", 7))
 
 # Every window to compute. The hindcast fit family of each is decided by
 #     init_month - 1 + min(leads) < 0   ->  the shifted (+1) fit years
@@ -65,7 +65,7 @@ FIT_YEARS = (1993, 2025)
 # family. `{fit}` is filled with the family that window needs, so the two
 # entries below are templates rather than fixed names.
 PARAMS_DIR = ("/ec/res4/scratch/ecme4047/C3S_seasonal/ecmwf51/monthly/"
-              "init_06/SPEI/")
+        f"init_{INIT_MONTH:02d}/SPEI/")
 PARAMS_TPL_MAP = "fitparams_{method}_lead{leads}_init{mm:02d}_{fit}_{country}.nc"
 PARAMS_TPL_BOX = ("fitparams_{method}_lead{leads}_init{mm:02d}_{fit}_"
                   "{country}_{box}.nc")
@@ -75,7 +75,7 @@ PATH_PARAMS_OVERRIDE = {}
 
 PATH_NEW_FCST_ROOT = "/ec/res4/scratch/ecme4047/C3S_seasonal/ecmwf51/monthly/"
 OUT_DIR = ("/ec/res4/scratch/ecme4047/C3S_seasonal/ecmwf51/monthly/"
-           "init_06/SPEI/")
+        f"init_{INIT_MONTH:02d}/SPEI/")
 
 BOX_SPEC = {"name": BOX_NAME, "lat": (-18.5, -17.5), "lon": (49.0, 50.0)}
 
