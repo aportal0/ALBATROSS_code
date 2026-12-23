@@ -65,9 +65,9 @@ METHOD_TAG = {
     "Mod-Hargreaves": "MH", "Modified Hargreaves": "MH",
     "Hargreaves": "H",
 }
-MONTH = 1
+MONTH = 6
 WINDOWS = [3]
-YEAR = 2022              # year (int) or "clim" (str)
+YEAR = 2026              # year (int) or "clim" (str)
 COUNTRY = "Madagascar"
 
 PATH_ET0 = Path("/home/alice/Desktop/UniBo/data/ERA5-Land/ET0/monthly/")
@@ -86,20 +86,20 @@ PATH_OUT = Path("/home/alice/Desktop/UniBo/figures/SPEI/")
 FORECAST_METHOD_TAG = "Mod-Hargreaves"
 # Short model tag for the output file names, e.g. ..._ensmean_ecmwf51_init102024_.
 FORECAST_MODEL_TAG = "ecmwf51"
-FORECAST_LEADS_TAG = "123"      # the "lead123" part of the file name
+FORECAST_LEADS_TAG = "012"      # the "lead123" part of the file name
 
-FORECAST_Y0 = 1993
-FORECAST_Y1 = 2025
+FORECAST_Y0 = 2026
+FORECAST_Y1 = 2026 # Same as FORECAST_Y0 if it is a pure forecast year - not contained in the hindcast
 
-FORECAST_YEAR = 2024            # initialization year to plot
-FORECAST_INIT_MONTH = 9        # "init10" -> October initialization
+FORECAST_YEAR = 2026            # initialization year to plot
+FORECAST_INIT_MONTH = 6        # "init10" -> October initialization
 
 # Paths
 PATH_FORECAST = Path(f"/home/alice/Desktop/UniBo/data/C3S_seasonal/{FORECAST_MODEL_TAG}/monthly/init_{FORECAST_INIT_MONTH:02d}/SPEI/")
 
 # File template. Placeholders: {method} {leads} {init} {y0} {y1} {country}
 FILE_FORECAST = (
-    "SPEI_{method}_lead{leads}_init{init}_{y0}-{y1}_{country}"
+    "SPEI_{method}_lead{leads}_init{init}_{span}_{country}"
     "_res_ERA5-Land_qdm_ERA5-Land_MSWEP.nc"
 )
 
@@ -226,13 +226,16 @@ def build_forecast_file(
 ):
     """Path of the SPEI forecast file, e.g.
     SPEI_Mod-Hargreaves_lead123_init10_1993-2025_Madagascar_..._MSWEP.nc
+
+    A one-year span renders as ONE year, so a new-year file is
+    SPEI_..._init06_2026_Madagascar_... rather than ..._2026-2026_...
     """
+    span = str(y0) if int(y0) == int(y1) else f"{y0}-{y1}"
     name = FILE_FORECAST.format(
         method=method_tag,
         leads=leads_tag,
         init=f"{init_month:02d}",
-        y0=y0,
-        y1=y1,
+        span=span,
         country=country,
     )
     return path / name

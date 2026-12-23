@@ -41,11 +41,13 @@ import functions_spei_box as fSPEI
 COUNTRY = "Madagascar"
 METHOD = "Mod-Hargreaves"
 BOX_NAME = "Tamatave"
+METHOD_SHORT = "MH"          # only used in the output file names
 
 # A single year, not a span. The new-year forecast files are named for
 # this one year, and the module renders a one-year pair as "2026" rather
 # than "2026-2026".
 YEAR = 2026
+INIT_YEAR = YEAR
 INIT_MONTH = 6
 
 # Every window to compute. The hindcast fit family of each is decided by
@@ -53,7 +55,7 @@ INIT_MONTH = 6
 WINDOWS = [(-1, 0, 1), (0, 1, 2), (1, 2, 3)]
 
 # "map", "box", or "both"
-DOMAIN = "map"
+DOMAIN = "both"
 
 # The span the HINDCAST parameters were fitted over. Used only to say which
 # family a window needs, and to report it; never used to build a path for
@@ -65,7 +67,7 @@ FIT_YEARS = (1993, 2025)
 # family. `{fit}` is filled with the family that window needs, so the two
 # entries below are templates rather than fixed names.
 PARAMS_DIR = ("/ec/res4/scratch/ecme4047/C3S_seasonal/ecmwf51/monthly/"
-              f"init_{INIT_MONTH:02d}/SPEI/")
+              "init_06/SPEI/")
 PARAMS_TPL_MAP = "fitparams_{method}_lead{leads}_init{mm:02d}_{fit}_{country}.nc"
 PARAMS_TPL_BOX = ("fitparams_{method}_lead{leads}_init{mm:02d}_{fit}_"
                   "{country}_{box}.nc")
@@ -75,7 +77,7 @@ PATH_PARAMS_OVERRIDE = {}
 
 PATH_NEW_FCST_ROOT = "/ec/res4/scratch/ecme4047/C3S_seasonal/ecmwf51/monthly/"
 OUT_DIR = ("/ec/res4/scratch/ecme4047/C3S_seasonal/ecmwf51/monthly/"
-           f"init_{INIT_MONTH:02d}/SPEI/")
+           "init_06/SPEI/")
 
 BOX_SPEC = {"name": BOX_NAME, "lat": (-18.5, -17.5), "lon": (49.0, 50.0)}
 
@@ -86,7 +88,7 @@ BOX_SPEC = {"name": BOX_NAME, "lat": (-18.5, -17.5), "lon": (49.0, 50.0)}
 def lead_year_month(lead):
     """(year, month) a lead's target month falls in, for this init."""
     off = INIT_MONTH - 1 + int(lead)
-    return YEAR + off // 12, off % 12 + 1
+    return INIT_YEAR + off // 12, off % 12 + 1
 
 
 def window_needs_obs(leads):
@@ -144,7 +146,7 @@ def new_forecast_file(kind, year=None):
     Single year, no span: `{var}_monthly_lead0-3_init06_2026_<country>_
     res_ERA5-Land_qdm_<calib>.nc`.
     """
-    year = YEAR if year is None else year
+    year = INIT_YEAR if year is None else year
     var, calib = fSPEI.FORECAST_VARS[kind]
     name = (f"{var}_monthly_lead0-3_init{INIT_MONTH:02d}_{year_span(year)}_"
             f"{COUNTRY}_res_ERA5-Land_qdm_{calib}.nc")
@@ -222,7 +224,7 @@ def build_balance(leads):
     if len(fc_years) > 1:
         raise SystemExit(f"window {leads} spans forecast years {fc_years}; "
                          f"the new-year files hold one year each")
-    fc_year = fc_years[0] if fc_years else YEAR
+    fc_year = fc_years[0] if fc_years else INIT_YEAR
 
     with xr.open_dataset(new_forecast_file("precip", fc_year)) as ds:
         file_leads = [int(l) for l in ds["lead"].values]
@@ -251,8 +253,30 @@ def window_accum(balance, leads):
 # ----------------------------------------------------------------------
 # apply the saved parameters
 # ----------------------------------------------------------------------
+def _cdf_grid(x, beta, loc, scale):
+    """Apply per-grid-point parameters, masking x and the parameters alike.
+
+    `_loglogistic_cdf` boolean-masks x but powers it by the UNMASKED
+    `beta`, so a parameter grid cannot be passed to it directly: the mask
+    shortens one side only. Here the same mask is applied to both.
+    """
+    base = scale / (x - loc)
+    valid = np.isfinite(x) & (base >= 0)
+    out = np.full(np.shape(x), np.nan, dtype=float)
+    if np.any(valid):
+        b = np.broadcast_to(beta, np.shape(x))
+        z = base[valid] ** (-b[valid])
+        out[valid] = 1.0 / (1.0 + z)
+    return out
+
+
 def apply_map(accum, leads):
-    """Apply the saved per-grid-point parameters to one window's balance."""
+    """Apply the saved per-grid-point parameters to one window's balance.
+
+    The `init_year` axis is KEPT, even though a new year holds only one:
+    the plotting and metrics scripts select the year along it, so dropping
+    it leaves them with nothing to select.
+    """
     path = params_path(leads, "map")
     with xr.open_dataset(path) as par:
         beta = np.asarray(par["beta"].values, dtype=float)
@@ -260,32 +284,23 @@ def apply_map(accum, leads):
         scale = np.asarray(par["scale"].values, dtype=float)
         lat = np.asarray(par["lat"].values)
         lon = np.asarray(par["lon"].values)
-    
+
+    # (number, init_year, lat, lon); the parameters are per grid point and
+    # do not vary by member or year, so one pass per (member, year) slice
     v = np.asarray(accum.values, dtype=float)
-    if "init_year" in accum.dims and accum.sizes["init_year"] == 1:
-        v = v.reshape(v.shape[0], *v.shape[2:])   # (50,1,lat,lon) -> (50,lat,lon)
-
     probs = np.empty_like(v)
-    for m in range(v.shape[0]):
-        probs[m] = _cdf_grid(v[m], beta, loc, scale)
-
+    for i in range(v.shape[0]):
+        for j in range(v.shape[1]):
+            probs[i, j] = _cdf_grid(v[i, j], beta, loc, scale)
     spei = xr.apply_ufunc(norm.ppf, probs)
+
     out = xr.DataArray(
-        spei, dims=("number", "lat", "lon"),
-        coords={"number": accum["number"], "lat": lat, "lon": lon},
-        name="SPEI")
+        spei, dims=accum.dims,
+        coords={d: accum[d] for d in accum.dims}, name="SPEI")
     out.attrs["params_file"] = path
-    return out
-
-
-def _cdf_grid(x, beta, loc, scale):
-    """Apply per-grid-point parameters, masking x and the parameters alike."""
-    base = scale / (x - loc)
-    valid = np.isfinite(x) & (base >= 0)
-    out = np.full(np.shape(x), np.nan)
-    b = np.broadcast_to(beta, np.shape(x))
-    z = base[valid] ** (-b[valid])
-    out[valid] = 1.0 / (1.0 + z)
+    # keep the grid coords the parameter file carries, in case `accum`
+    # does not supply them
+    out = out.assign_coords(lat=lat, lon=lon)
     return out
 
 
@@ -316,12 +331,14 @@ def apply_box(accum, leads):
 
     print(f"  box parameters: beta={beta:.4f} loc={loc:.4f} "
           f"scale={scale:.4f}", flush=True)
-    series = np.squeeze(series)          # (50, 1) -> (50,)
     probs = fSPEI._loglogistic_cdf(series, beta, loc, scale)
     spei = xr.apply_ufunc(norm.ppf, probs)
 
-    out = xr.DataArray(spei, dims=("number",),
-                       coords={"number": accum["number"]}, name="SPEI")
+    # (number, init_year): the year axis is KEPT, not squeezed, so the
+    # plotting and metrics scripts can select the year along it
+    out = xr.DataArray(spei, dims=("number", "init_year"),
+                       coords={"number": accum["number"],
+                               "init_year": accum["init_year"]}, name="SPEI")
     out.attrs.update(bounds)
     out.attrs["box_name"] = BOX_NAME
     out.attrs["n_cells"] = int(msk.sum())
@@ -334,7 +351,7 @@ def apply_box(accum, leads):
 # ----------------------------------------------------------------------
 def tag_attrs(da, leads):
     da.attrs["units"] = "-"
-    da.attrs["init_year"] = YEAR
+    da.attrs["init_year"] = INIT_YEAR
     da.attrs["init_month"] = INIT_MONTH
     da.attrs["leads"] = [int(l) for l in leads]
     da.attrs["n_members"] = int(da.sizes.get("number", 0))
@@ -344,7 +361,7 @@ def tag_attrs(da, leads):
 
 
 def main() -> int:
-    print(f"init {INIT_MONTH:02d}/{YEAR}, domain '{DOMAIN}'", flush=True)
+    print(f"init {INIT_MONTH:02d}/{INIT_YEAR}, domain '{DOMAIN}'", flush=True)
     print("the new year is read as a single year, unshifted; each window's "
           "PARAMETERS follow the hindcast rule", flush=True)
 
@@ -368,9 +385,9 @@ def main() -> int:
             spei = tag_attrs(apply(accum, leads), leads)
             spei.attrs["domain"] = dom
 
-            suffix = f"_{BOX_NAME}" if dom == "box" else "_res_ERA5-Land_qdm_ERA5-Land_MSWEP"
-            name = (f"SPEI_{METHOD}_lead{leads_tag(leads)}"
-                    f"_init{INIT_MONTH:02d}_{YEAR}_{COUNTRY}"
+            suffix = f"_{BOX_NAME}" if dom == "box" else ""
+            name = (f"SPEI_{METHOD_SHORT}_lead{leads_tag(leads)}"
+                    f"_init{INIT_MONTH:02d}_{INIT_YEAR}_{COUNTRY}"
                     f"{suffix}.nc")
             path = os.path.join(OUT_DIR, name)
             spei.to_netcdf(path)
