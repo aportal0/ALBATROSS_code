@@ -213,19 +213,63 @@ def temp_daily_file(stat, year, month):
     return path if os.path.isfile(path) else None
 
 
-def temp_month_is_complete(ds, year, month):
-    """True only if the file holds exactly one time step per day of the month.
+def find_time_axis(ds):
+    """Name of the CF time dimension, whatever the producer called it.
 
-    The daily min/max file is complete when its time-axis length equals the
-    length of the month in days. A shorter axis means days are missing; a
-    longer one means the file spans more than the month. Both are rejected
-    rather than averaged. Returns (ok, n_steps, expected).
+    cfgrib writes 'valid_time'; other tools write 'time'. Match on CF
+    attributes rather than the literal name.
+    """
+    for c in ds.coords:
+        if c not in ds.dims:
+            continue
+        a = ds[c].attrs
+        if (a.get("standard_name") == "time"
+                or a.get("long_name") == "time"
+                or "since" in a.get("units", "")):
+            return c
+    return None
+
+
+def temp_month_is_complete(ds, year, month):
+    """True only if the file covers every day of the requested month exactly.
+
+    Checks the CF time coordinate's calendar dates rather than counting steps,
+    so a month is accepted only when it holds one step per day AND those days
+    are the days of that month -- a file shifted into the neighbouring month,
+    or one with duplicate timestamps, is rejected even if its length matches.
+    Returns (ok, n_steps, expected, reason).
     """
     expected = month_days(year, month)
-    if "valid_time" not in ds.coords:
-        return False, 0, expected
-    n = ds["valid_time"].size
-    return n == expected, n, expected
+    tname = find_time_axis(ds)
+    if tname is None:
+        return False, 0, expected, "no CF time coordinate found"
+
+    times = ds[tname]
+    n = times.size
+    if n != expected:
+        return False, n, expected, f"{n} step(s), expected {expected}"
+
+    # Decode to calendar dates. If the coordinate is already datetime64 this
+    # is a no-op; if it is numeric-with-units, decode_cf has usually done it
+    # already via xr.open_dataset, which is the normal path here.
+    try:
+        days = np.asarray(times.values, dtype="datetime64[D]")
+    except (TypeError, ValueError):
+        return False, n, expected, "time coordinate is not decodable to dates"
+
+    want = np.array(
+        [np.datetime64(f"{year:04d}-{month:02d}-{d:02d}") for d in range(1, expected + 1)],
+        dtype="datetime64[D]",
+    )
+    got = np.sort(np.unique(days[~np.isnat(days)]))
+
+    if got.size != want.size or not np.array_equal(got, want):
+        return False, n, expected, (
+            f"dates {got[0] if got.size else 'none'}..{got[-1] if got.size else 'none'}"
+            f" do not match {want[0]}..{want[-1]}"
+        )
+
+    return True, n, expected, "ok"
 
 
 def temp_month_means(path, year, month):
@@ -235,17 +279,21 @@ def temp_month_means(path, year, month):
     Raises ValueError if the file does not hold a full month of daily values.
     """
     with xr.open_dataset(path) as ds:
-        ok, n, expected = temp_month_is_complete(ds, year, month)
+        ok, n, expected, why = temp_month_is_complete(ds, year, month)
         if not ok:
             raise ValueError(
-                f"time axis has {n} step(s), expected {expected} "
-                f"(= days in {year}-{month:02d}) in {os.path.basename(path)}"
+                f"incomplete month in {os.path.basename(path)}: {why}"
             )
 
-        # One data variable per file; take it rather than hard-code the name.
-        varname = next(iter(ds.data_vars))
-        da = ds[varname].mean(dim="valid_time", keep_attrs=True)
-        da = da.assign_coords(valid_time=[first_of_month(year, month)])
+        tname = find_time_axis(ds)
+        varname = "t2m" if "t2m" in ds.data_vars else next(iter(ds.data_vars))
+        da = ds[varname].mean(dim=tname, keep_attrs=True)
+
+        # Drop stray scalar coords ('number' is present in your files) and
+        # stamp a plain 'time' axis at the first of the month.
+        da = da.drop_vars([c for c in da.coords if c not in da.dims],
+                          errors="ignore")
+        da = da.assign_coords(time=[first_of_month(year, month)])
         return da.load(), n
 
 
