@@ -1195,7 +1195,11 @@ def forecast_monthly_file(root, kind, init_month, country, years):
     """
     var, calib = FORECAST_VARS[kind]
     y0, y1 = years
-    name = (f"{var}_monthly_lead0-3_init{init_month:02d}_{y0}-{y1}_"
+    # A one-year span renders as ONE year, not "2026-2026": the new-year
+    # files are named for the single year they hold. A real span keeps its
+    # {y0}-{y1} form, so the hindcast names are untouched.
+    span = str(y0) if int(y0) == int(y1) else f"{y0}-{y1}"
+    name = (f"{var}_monthly_lead0-3_init{init_month:02d}_{span}_"
             f"{country}_res_ERA5-Land_qdm_{calib}.nc")
     return f"{root}/init_{init_month:02d}/{var}/{name}"
 
